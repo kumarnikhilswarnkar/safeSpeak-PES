@@ -35,8 +35,13 @@ Nothing below is claimed unless marked Implemented.
 | Complaint text, resolution note, reviewer remarks | the complaint and decisions | complainant, assigned authority, scoped viewer, admin | to those only | no | never automatically (see below) |
 | Password hash | authentication | nobody | never | never | never |
 | Client IP address | proxy access log | server operator | no | yes (proxy) | never |
+| Phone number (optional) | self-service profile | self only | only the user's own `/profile` | no | never |
+| Profile photo (optional, JPEG/PNG/WebP, max 2 MB) | self-service profile | self only (served with `nosniff`) | only `GET /profile/photo` for its owner | no | never |
 
-Not collected: SRN, phone number, address, files. Anonymous-to-reviewer mode (decision D7) is future work.
+Profile photos are checked by content (magic bytes) and size, stored under a random name outside the web root
+(`MEDIA_DIR`, a Docker volume), and are not re-encoded, so image metadata such as EXIF is kept as uploaded.
+The Content-Security-Policy allows `blob:` images so the browser can display the photo it fetched with the
+user's token. Not collected: SRN, address, complaint attachments. Anonymous-to-reviewer mode (decision D7) is future work.
 
 ## ML data separation
 

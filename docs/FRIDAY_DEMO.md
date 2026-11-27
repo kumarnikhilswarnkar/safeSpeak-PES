@@ -1,5 +1,8 @@
 # Final presentation demo (Friday)
 
+> **Historical snapshot.** This page records the state at the time it was written. The current status,
+> verification results and known issues are in [`DEVELOPMENT_STATUS.md`](../DEVELOPMENT_STATUS.md).
+
 One live story: **AI triage → confidence check → human correction → automatic routing → automatic TAT
 monitoring → automatic escalation → audit trail**, then the evaluation page. About 12 minutes.
 

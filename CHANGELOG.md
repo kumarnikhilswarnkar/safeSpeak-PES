@@ -6,6 +6,34 @@ when it is committed.
 
 ## Unreleased
 
+### Dark mode and pre-deployment fixes (27 November 2026)
+- **Dark mode / light mode**:
+  - A sun/moon toggle in the header of every signed-in page and on the login page.
+  - The choice is remembered in `localStorage` (`safespeak.theme`). Light stays the default and the OS
+    setting is not followed.
+  - `public/theme-init.js` applies a saved dark theme before the first paint, so there is no flash. It is
+    an external file because the CSP allows only `script-src 'self'`.
+  - Implemented as one `.dark` layer in `styles/app.css`: it remaps Tailwind's slate scale and the light
+    status tints through CSS variables, plus class overrides for white surfaces and brand tints.
+  - Charts, the confusion matrix and the wordmark use CSS variables whose fallbacks are the old light values.
+  - The compiled light-mode CSS is unchanged: 0 existing declarations removed or altered.
+  - New files: `src/theme/ThemeContext.jsx`, `src/components/ThemeToggle.jsx`, `public/theme-init.js`.
+- **nginx CSP**: `img-src` now allows `blob:`, so profile photos display behind the Docker proxy
+  (`deploy/nginx/default.conf`, `tls.conf`).
+- **Dependencies**: pinned `numpy==2.5.3`, `scipy==1.18.1` and `joblib==1.6.0`, the versions the model
+  files were saved with. These match the existing virtual environment, so nothing reinstalls locally.
+- **Assistant**:
+  - "how can I see my queue" now shows the authority's queue instead of the complainant's tracking guide.
+  - The "not escalated" answer no longer repeats the current step and the automatic-escalation sentence.
+  - 3 new tests cover both changes.
+- **Docs**:
+  - `docs/security.md` now lists the optional phone number and profile photo.
+  - Historical-snapshot notes were added to `docs/progress.md`, `FRIDAY_DEMO.md` and
+    `REVIEW_II_CHECKLIST.md`.
+  - The four context documents are updated.
+
+## 2026-11-27: `79ed1cc` ui: remove PES University logo from login card and header
+
 ### UI cleanup: PES University logo removed (27 November 2026)
 - Removed the PES University logo (emblem and "PES UNIVERSITY" lettering) from the login card and
   from the desktop header of signed-in pages. Nothing replaces it.

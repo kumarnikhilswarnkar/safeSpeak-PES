@@ -465,10 +465,8 @@ def _submitted(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
 def _escalation(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
     history = d.escalation.history
     if not history:
-        base = f"{d.complaint_id} has not been escalated; it is at step {d.escalation_level} of its escalation chain."
-        if d.status in OPEN_STATUSES:
-            base += " If the deadline passes, the system escalates it automatically to the next level."
-        return base + " " + _stage(d, s)
+        # _stage already states the current step and what happens if the deadline is missed.
+        return f"{d.complaint_id} has not been escalated. " + _stage(d, s)
     steps = []
     for h in history:
         when = _when(h.at, s)
@@ -888,6 +886,8 @@ def respond(db: Session, settings: Settings, user: User, message: str, context_c
 
     # 4. General questions ("what is TAT?", "how do I submit?"), unless they point at a complaint.
     topic = general_topic(message)
+    if topic == "guide_track" and "queue" in intents:
+        topic = None  # "how can I see my queue" -> the queue itself, not the complainant's tracking guide
     if topic and not (refers and context):
         return _general_reply(db, user, topic, text)
 

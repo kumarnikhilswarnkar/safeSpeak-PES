@@ -24,8 +24,8 @@ so that any future session can continue without the earlier chat history.
 |---|---|
 | Backend | Python 3.13 · FastAPI 0.142.2 · SQLAlchemy 2.1.3 · Alembic 1.20.0 · Pydantic 2.13 / pydantic-settings 2.15 · PyJWT 2.15.1 · bcrypt 5.0.0 · uvicorn 0.54 |
 | Database | SQLite (local: `backend/safespeak_dev.db`) · PostgreSQL 17 (Docker/CI; psycopg 3.3.6) |
-| ML | scikit-learn 1.9.1 linear text models (v3): category = `hybrid_classifier` (threshold 0.57), priority = `word_char_logistic` (sigmoid-calibrated, threshold 0.63) |
-| Frontend | React 19.3 · Vite 8.3 · react-router-dom 7.18 · Tailwind CSS 4.3 · Recharts 3.10 · lucide-react |
+| ML | scikit-learn 1.9.1, numpy 2.5.3, scipy 1.18.1 and joblib 1.6.0 (all pinned to the versions the artifacts were saved with); linear text models (v3): category = `hybrid_classifier` (threshold 0.57), priority = `word_char_logistic` (sigmoid-calibrated, threshold 0.63) |
+| Frontend | React 19.3 · Vite 8.3 · react-router-dom 7.18 · Tailwind CSS 4.3 · Recharts 3.10 · lucide-react. Light (default) and dark themes: a `.dark` class on `<html>`; the dark layer lives at the end of `src/styles/app.css` |
 | Infra | Docker Compose (db → migrate → backend + frontend → nginx proxy) · GitHub Actions CI · Codespaces dev container |
 | Tests | pytest 9 (+ httpx2 for FastAPI's TestClient) |
 
@@ -124,6 +124,8 @@ frontend/         React + Vite SPA
   src/components/ shared UI, assistant widget, admin reassign dialog, charts, audit timeline
   src/api/        fetch wrappers per area
   src/auth/       AuthContext (sessionStorage token), RequireAuth, roles
+  src/theme/      ThemeContext (light default / dark, saved in localStorage "safespeak.theme")
+  public/theme-init.js  applies a saved dark theme before first paint (external: CSP script-src 'self')
 ml/               dataset (600 synthetic records), safespeak_ml pipeline, artifacts v1–v3, reports
 docs/             architecture, security, docker, ci-cd, deployment, ML evaluation, assistant, admin intervention, demos, roadmap
 deploy/           nginx proxy configs, PostgreSQL role scripts

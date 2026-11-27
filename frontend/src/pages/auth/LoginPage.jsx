@@ -5,6 +5,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import campusPhoto from '../../assets/brand/pes-campus.webp'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { homeFor } from '../../auth/roles.js'
+import ThemeToggle from '../../components/ThemeToggle.jsx'
 import { Alert, AnimatedText, Spinner } from '../../components/ui.jsx'
 import Wordmark from '../../components/Wordmark.jsx'
 
@@ -72,6 +73,8 @@ export default function LoginPage() {
   return (
     <div className="relative isolate grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <CampusBackground />
+      {/* On the navy photo overlay in both themes, so it is styled like the other overlay chips. */}
+      <ThemeToggle className="absolute top-6 right-4 z-10 grid size-10 animate-fade place-items-center rounded-lg bg-white/10 text-white ring-1 ring-white/20 backdrop-blur-sm transition-colors hover:bg-white/20 sm:right-8 lg:top-10 lg:right-10" />
 
       {/* Story (desktop) / compact headline (phones and tablets), white text on the overlay. */}
       <aside className="flex flex-col px-5 pt-8 pb-14 text-white sm:px-8 lg:px-12 lg:py-12">

@@ -4,7 +4,7 @@ export function ShieldMark({ inverse = false, className = 'size-7' }) {
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
       <path
         d="M16 2 4 6.5v8.7C4 22.6 9.1 28.4 16 30c6.9-1.6 12-7.4 12-14.8V6.5L16 2Z"
-        fill={inverse ? '#ffffff' : 'var(--color-brand-700)'}
+        fill={inverse ? '#ffffff' : 'var(--wordmark-shield, var(--color-brand-700))'}
       />
       <path d="M10 12.5h12M10 17h8" stroke="var(--color-accent-500)" strokeWidth="2.4" strokeLinecap="round" />
     </svg>

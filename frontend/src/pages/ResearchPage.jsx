@@ -301,8 +301,8 @@ function Confusion({ cm }) {
                   key={j}
                   className={cx('size-9 min-w-9 text-center tabular-nums', i === j ? 'font-semibold' : '')}
                   style={{
-                    background: v ? (i === j ? `rgba(31,74,168,${0.15 + (0.75 * v) / max})` : `rgba(220,38,38,${0.08 + (0.5 * v) / max})`) : '#f8fafc',
-                    color: i === j && v / max > 0.5 ? 'white' : '#0f172a',
+                    background: v ? (i === j ? `rgba(31,74,168,${0.15 + (0.75 * v) / max})` : `rgba(220,38,38,${0.08 + (0.5 * v) / max})`) : 'var(--matrix-empty, #f8fafc)',
+                    color: i === j && v / max > 0.5 ? 'white' : 'var(--matrix-text, #0f172a)',
                   }}
                 >
                   {v || ''}

@@ -187,3 +187,152 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==== Dark theme ====================================================================
+   Opt-in (ThemeToggle, saved in localStorage; public/theme-init.js applies it before first
+   paint). Every rule below is scoped to html.dark, so the light theme is exactly as before.
+   Strategy: remap the neutral (slate) scale and the light tints of the status palettes through
+   Tailwind's CSS variables, then override the few white surfaces and brand tints by class.
+   Navy brand surfaces (sidebar, primary buttons) and the solid status colours stay unchanged,
+   so priority and status indicators keep their colours. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Chart chrome and inline-styled tables (Charts.jsx, ResearchPage.jsx); light values. */
+  --chart-grid: #f1f5f9;
+  --chart-axis: #64748b;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e2e8f0;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Neutral scale, inverted: page, surfaces and borders get dark; text gets light. */
+  --color-slate-50: #0b1220;  /* page background */
+  --color-slate-100: #1a2540; /* subtle fills, hover */
+  --color-slate-200: #26324d; /* borders */
+  --color-slate-300: #3a4766;
+  --color-slate-400: #7a88a2; /* muted text, icons */
+  --color-slate-500: #98a4b9;
+  --color-slate-600: #b0bacb;
+  --color-slate-700: #c9d1de;
+  --color-slate-800: #e1e6ee; /* body text */
+  --color-slate-900: #f1f4f8; /* headings */
+
+  /* Status palettes: light tints become translucent tints; dark text shades become light.
+     The solid 400-600 shades (dots, bars, danger button) are deliberately untouched. */
+  --color-red-50: rgb(239 68 68 / 0.13);
+  --color-red-200: rgb(239 68 68 / 0.38);
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-amber-50: rgb(245 158 11 / 0.13);
+  --color-amber-200: rgb(245 158 11 / 0.38);
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-emerald-50: rgb(16 185 129 / 0.13);
+  --color-emerald-200: rgb(16 185 129 / 0.38);
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: #d1fae5;
+  --color-violet-50: rgb(139 92 246 / 0.15);
+  --color-violet-100: rgb(139 92 246 / 0.25);
+  --color-violet-200: rgb(139 92 246 / 0.4);
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-sky-50: rgb(14 165 233 / 0.13);
+  --color-sky-200: rgb(14 165 233 / 0.38);
+  --color-sky-700: #7dd3fc;
+  --color-accent-50: rgb(240 124 27 / 0.13);
+  --color-accent-100: rgb(240 124 27 / 0.22);
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 4px 10px -4px rgb(0 0 0 / 0.4);
+
+  --chart-grid: #1f2a44;
+  --chart-axis: #98a4b9;
+  --chart-tooltip-bg: #16213a;
+  --chart-tooltip-border: #2c3a5a;
+  --chart-tooltip-text: #e1e6ee;
+  --matrix-empty: #16213a;
+  --matrix-text: #e1e6ee;
+  --wordmark-shield: #4f72c4;
+}
+
+@layer components {
+  /* Same specificity as the originals and later in the layer, so utilities on the element still win. */
+  :where(.dark) .card,
+  :where(.dark) .btn-secondary,
+  :where(.dark) .input {
+    background-color: #111a2e;
+  }
+  :where(.dark) .btn-secondary:hover {
+    background-color: #1a2540;
+  }
+  :where(.dark) .input:disabled {
+    background-color: #1a2540;
+  }
+  :where(.dark) .input:focus {
+    --tw-ring-color: rgb(79 114 196 / 0.35);
+  }
+  :where(.dark) .btn-danger:hover {
+    background-color: #b91c1c; /* red-700 itself is remapped for text above */
+  }
+  :where(.dark) .skeleton {
+    background: linear-gradient(90deg, rgb(38 50 77 / 0.7) 25%, rgb(52 66 98) 50%, rgb(38 50 77 / 0.7) 75%);
+    background-size: 200% 100%;
+  }
+}
+
+@layer utilities {
+  /* White surfaces (cards, header, dialogs, login card). Translucent white on navy stays as is. */
+  :where(.dark) .bg-white { background-color: #111a2e; }
+  :where(.dark) .bg-white\/97 { background-color: rgb(17 26 46 / 0.97); }
+  :where(.dark) .bg-white\/90 { background-color: rgb(17 26 46 / 0.9); }
+  :where(.dark) .bg-white\/70 { background-color: rgb(17 26 46 / 0.7); }
+  :where(.dark) .hover\:bg-white:hover { background-color: #111a2e; }
+  :where(.dark) .ring-white { --tw-ring-color: #111a2e; }
+
+  /* Dark overlays, tooltips and markers keep their dark colour (slate-900 is light text above). */
+  :where(.dark) .bg-slate-900 { background-color: #020617; }
+  :where(.dark) .bg-slate-900\/70 { background-color: rgb(2 6 23 / 0.7); }
+  :where(.dark) .bg-slate-900\/50 { background-color: rgb(2 6 23 / 0.6); }
+  :where(.dark) .bg-slate-900\/40 { background-color: rgb(2 6 23 / 0.55); }
+
+  /* Brand tints and brand-coloured text on light surfaces. */
+  :where(.dark) .bg-brand-50 { background-color: rgb(79 114 196 / 0.14); }
+  :where(.dark) .bg-brand-50\/60 { background-color: rgb(79 114 196 / 0.09); }
+  :where(.dark) .bg-brand-50\/50 { background-color: rgb(79 114 196 / 0.08); }
+  :where(.dark) .bg-brand-100 { background-color: rgb(79 114 196 / 0.24); }
+  :where(.dark) .hover\:bg-brand-50:hover { background-color: rgb(79 114 196 / 0.14); }
+  :where(.dark) .hover\:bg-brand-50\/40:hover { background-color: rgb(79 114 196 / 0.07); }
+  :where(.dark) .hover\:bg-brand-100:hover { background-color: rgb(79 114 196 / 0.24); }
+  :where(.dark) .border-brand-100 { border-color: rgb(79 114 196 / 0.3); }
+  :where(.dark) .border-brand-200,
+  :where(.dark) .hover\:border-brand-200:hover,
+  :where(.dark) .md\:hover\:border-brand-200:hover { border-color: rgb(79 114 196 / 0.45); }
+  :where(.dark) .ring-brand-50,
+  :where(.dark) .ring-brand-100,
+  :where(.dark) .focus\:ring-brand-100:focus { --tw-ring-color: rgb(79 114 196 / 0.35); }
+  :where(.dark) .from-brand-100 { --tw-gradient-from: #1f3363; }
+  :where(.dark) .to-brand-200 { --tw-gradient-to: #2a4280; }
+  :where(.dark) .text-brand-600,
+  :where(.dark) .text-brand-700 { color: #9db3e3; }
+  :where(.dark) .text-brand-800,
+  :where(.dark) .text-brand-900,
+  :where(.dark) .hover\:text-brand-800:hover { color: #c5d3ef; }
+
+  /* Mid-tone status text (600) is a solid fill elsewhere, so it is lightened by class, not variable. */
+  :where(.dark) .text-red-600 { color: #f87171; }
+  :where(.dark) .text-emerald-600 { color: #34d399; }
+  :where(.dark) .text-amber-600 { color: #fbbf24; }
+  :where(.dark) .text-violet-600 { color: #a78bfa; }
+  :where(.dark) .text-sky-600 { color: #38bdf8; }
+  :where(.dark) .text-accent-600 { color: #f59a4c; }
+
+  /* Recharts colours legend text with the series colour (inline style); the navy series would be
+     unreadable on a dark card, so the label turns neutral while the legend marker keeps the colour. */
+  :where(.dark) .recharts-legend-item-text { color: #b0bacb !important; }
+}

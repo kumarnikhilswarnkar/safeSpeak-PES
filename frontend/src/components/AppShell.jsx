@@ -23,6 +23,7 @@ import { ROLE_LABEL, homeFor } from '../auth/roles.js'
 import AssistantLauncher from './assistant/AssistantLauncher.jsx'
 import Avatar from './Avatar.jsx'
 import NotificationBell from './NotificationBell.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 import { cx } from './ui.jsx'
 import Wordmark, { ShieldMark } from './Wordmark.jsx'
 
@@ -338,6 +339,7 @@ export default function AppShell({ children }) {
             >
               <Search className="size-4.5" />
             </button>
+            <ThemeToggle className="btn-ghost grid size-10 place-items-center p-0" />
             <NotificationBell />
             <div className="hidden h-8 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <Link to="/profile" className="flex items-center gap-3 rounded-lg p-1 transition-colors hover:bg-slate-100" aria-label="Your profile">

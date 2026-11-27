@@ -44,15 +44,15 @@ project**. The owner may request modifications, bug fixes, improvements and test
 | Stop | `powershell -ExecutionPolicy Bypass -File .\stop-safespeak.ps1` |
 | Backend tests (isolated temp SQLite per test; never touches the demo DB) | `cd backend; .venv\Scripts\python -m pytest -p no:cacheprovider` |
 | Frontend production build | `cd frontend; npm run build` |
-| Isolated preview (Claude desktop app) | `.claude/launch.json` configs `backend`/`frontend` (ports 8001/5174, DB `backend/.local/qa/demo_run.db`) and `backend-qa`/`frontend-qa` (8002/5175, DB `backend/.local/qa/safespeak_qa.db`, TAT monitor off) |
-| Make a fresh QA copy | copy `backend\safespeak_dev.db` to `backend\.local\qa\demo_run.db` (and `backend\media` to `backend\.local\qa\media`) |
+| Isolated preview (Claude desktop app) | `.claude/launch.json` configs `backend`/`frontend` (ports 8001/5174, DB `backend/.local/qa/demo_run.db`) and `backend-qa`/`frontend-qa` (8002/5175, **synthetic** DB `backend/.local/qa/safespeak_qa.db`, TAT monitor on every 20 s). Port 8001 clashes with `start-safespeak.ps1`, so prefer the `-qa` pair |
+| Build a fresh synthetic QA DB (never touches the demo DB) | from `backend/`: set `DATABASE_URL=sqlite:///.local/qa/safespeak_qa.db`, `DEMO_PASSWORD=<generated test value>`, `DEMO_CREDENTIALS_FILE=<abs path>/.local/qa/qa_credentials.local.txt`, then `alembic upgrade head`, `python -m seed.base_data`, `python -m seed.demo_users`; submit sample complaints through the API |
 | Docker stack (needs Docker Desktop) | `python scripts/generate_env.py --if-missing` then `docker compose up --build` → http://localhost:8080 |
 
 Always use `backend\.venv\Scripts\python` (Python 3.13.7). The joblib model files require
 scikit-learn 1.9.1 (pinned); a different interpreter may refuse to load the model.
 
-Expected results (27 Nov 2026): **411 passed, 13 skipped** (the skips are PostgreSQL-only tests that
-run in CI); `npm run build` succeeds.
+Expected results (27 Nov 2026, after dark mode): **414 passed, 13 skipped** (the skips are
+PostgreSQL-only tests that run in CI); `npm run build` succeeds.
 
 ## Architecture conventions
 
@@ -70,6 +70,12 @@ run in CI); `npm run build` succeeds.
 - Times are stored in UTC and displayed in `DISPLAY_TIMEZONE` (Asia/Kolkata).
 - Frontend: React 19 function components, Tailwind v4 tokens in `src/styles/app.css`, shared
   primitives in `src/components/ui.jsx`, API calls only through `src/api/*.js`.
+- Themes: light is the default and must stay visually unchanged. Dark mode is the `.dark` class on
+  `<html>` (ThemeContext + `public/theme-init.js`). All dark styling lives in the dark layer at the end
+  of `app.css`: slate and status tints are remapped by CSS variable; white surfaces and brand tints are
+  overridden by class. When adding a new colour class (for example `bg-white/80` or `text-brand-700`)
+  or a hard-coded colour, check it in dark mode and add the override there. Do not sprinkle `dark:`
+  variants unless a one-off needs it. Never put inline `<script>` in `index.html`: the CSP forbids it.
 - Tests: pytest in `backend/tests/`; each test gets its own temporary SQLite database.
 
 ## Accounts and environment

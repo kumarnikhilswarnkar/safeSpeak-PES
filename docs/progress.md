@@ -1,5 +1,8 @@
 # SafeSpeak PES: Progress
 
+> **Historical snapshot.** This page records the state at the time it was written. The current status,
+> verification results and known issues are in [`DEVELOPMENT_STATUS.md`](../DEVELOPMENT_STATUS.md).
+
 A feature counts as implemented only when it works against the real backend and automated tests cover it.
 Status as of 6 October 2026 (preparation for the final presentation). The Review-II status of
 4 October 2026 is kept in git history and in `docs/REVIEW_II_CHECKLIST.md`.

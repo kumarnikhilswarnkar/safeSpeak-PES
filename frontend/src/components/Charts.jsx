@@ -33,9 +33,19 @@ export const COLORS = {
 
 export const PRIORITY_COLORS = { Low: COLORS.slate, Medium: COLORS.sky, High: COLORS.amber, Critical: COLORS.red }
 
-const axis = { fontSize: 11, fill: '#64748b' }
+// Neutral chart chrome comes from CSS variables (styles/app.css) so it follows the light/dark theme;
+// the fallbacks are the light-theme values. Data colours (COLORS) are the same in both themes.
+const axis = { fontSize: 11, fill: 'var(--chart-axis, #64748b)' }
+const GRID = 'var(--chart-grid, #f1f5f9)'
 const tooltipStyle = {
-  contentStyle: { borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, boxShadow: '0 4px 12px rgb(15 23 42 / 0.08)' },
+  contentStyle: {
+    borderRadius: 8,
+    border: '1px solid var(--chart-tooltip-border, #e2e8f0)',
+    background: 'var(--chart-tooltip-bg, #ffffff)',
+    color: 'var(--chart-tooltip-text, inherit)',
+    fontSize: 12,
+    boxShadow: '0 4px 12px rgb(15 23 42 / 0.08)',
+  },
   cursor: { fill: 'rgb(148 163 184 / 0.12)' },
 }
 
@@ -52,7 +62,7 @@ export function HorizontalBars({ data, height = 260, color = COLORS.brand, value
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
-        <CartesianGrid horizontal={false} stroke="#f1f5f9" />
+        <CartesianGrid horizontal={false} stroke={GRID} />
         <XAxis type="number" allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey={labelKey} tick={axis} width={150} axisLine={false} tickLine={false} />
         <Tooltip {...tooltipStyle} />
@@ -95,7 +105,7 @@ export function ConfidenceHistogram({ bins, threshold, height = 220 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ left: -16, right: 8, top: 8, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="#f1f5f9" />
+        <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey="label" tick={{ ...axis, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} angle={-30} textAnchor="end" height={44} />
         <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
         <Tooltip {...tooltipStyle} />
@@ -119,7 +129,7 @@ export function DailyArea({ data, height = 200 }) {
             <stop offset="100%" stopColor={COLORS.brand} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke="#f1f5f9" />
+        <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} tick={axis} axisLine={false} tickLine={false} />
         <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
         <Tooltip {...tooltipStyle} />
@@ -134,7 +144,7 @@ export function GroupedBars({ data, series, height = 280, percent = false, label
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ left: -8, right: 8, top: 8, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke="#f1f5f9" />
+        <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey={labelKey} tick={{ ...axis, fontSize: 10 }} interval={0} axisLine={false} tickLine={false} height={48} angle={-20} textAnchor="end" />
         <YAxis tick={axis} axisLine={false} tickLine={false} domain={percent ? [0, 1] : undefined} tickFormatter={percent ? (v) => `${Math.round(v * 100)}%` : undefined} />
         <Tooltip {...tooltipStyle} formatter={percent ? (v) => `${(v * 100).toFixed(1)}%` : undefined} />
@@ -152,7 +162,7 @@ export function SelectiveCurve({ data, threshold, target = 0.8, height = 240 }) 
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ left: -8, right: 12, top: 8, bottom: 0 }}>
-        <CartesianGrid stroke="#f1f5f9" />
+        <CartesianGrid stroke={GRID} />
         <XAxis dataKey="threshold" type="number" domain={[0.05, 0.95]} tick={axis} tickFormatter={(v) => v.toFixed(1)} />
         <YAxis domain={[0, 1]} tick={axis} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
         <Tooltip {...tooltipStyle} formatter={(v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`)} labelFormatter={(v) => `Threshold ${v}`} />

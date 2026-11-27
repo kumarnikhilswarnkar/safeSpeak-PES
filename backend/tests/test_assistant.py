@@ -339,6 +339,21 @@ def test_current_escalation_stage_and_next_step(client, db, world, hostel):
     assert chain[2]["label"] in body["reply"]  # what happens next if this deadline is missed
 
 
+def test_not_escalated_answer_states_the_stage_once(client, world, hostel):
+    body = ask(client, world, "student", f"has {hostel['complaint_id']} been escalated?")
+    assert body["intent"] == "escalation" and "has not been escalated" in body["reply"]
+    # The current step and the automatic next step are described once (by the stage summary), not twice.
+    assert body["reply"].count("Current stage:") == 1
+    assert "escalates it automatically" not in body["reply"]
+
+
+@pytest.mark.parametrize("message", ["how can I see my queue", "where can I see my queue?"])
+def test_how_to_see_my_queue_shows_the_queue(client, world, hostel, message):
+    body = ask(client, world, "authority", message)
+    assert body["intent"] == "queue"
+    assert "My complaints" not in body["reply"]  # not the complainant's tracking guide
+
+
 @pytest.mark.parametrize("message,topic", [
     ("How do I submit a complaint?", "guide_submit"),
     ("I want to raise a complaint", "guide_submit"),

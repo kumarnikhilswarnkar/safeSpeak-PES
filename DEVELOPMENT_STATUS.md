@@ -8,19 +8,26 @@ Last updated: **27 November 2026**, branch `final-architecture`.
 It is now in the **finalization and maintenance** stage. No further features are required.
 The items under "Optional future work" are ideas only, **not pending requirements**.
 
-## Verification on 27 November 2026
+## Verification on 27 November 2026 (after dark mode and the pre-deployment fixes)
+
+All checks used a **synthetic QA database** (`backend/.local/qa/safespeak_qa.db`, git-ignored),
+created with migrations, base data, demo accounts with a generated test password, and sample
+complaints submitted through the API. The demo database `backend/safespeak_dev.db` was never used
+for testing. The owner's own app (`start-safespeak.ps1`) was running on it at the time.
 
 | Check | Result |
 |---|---|
-| Backend test suite (`pytest`, SQLite) | **411 passed, 13 skipped** (the skipped tests are PostgreSQL-only and run in GitHub Actions CI) |
-| Frontend production build (`npm run build`) | **Succeeded** |
-| Backend start (isolated DB copy) | Healthy: database ok, triage model `hybrid_classifier+word_char_logistic:v3` loaded, demo mode on |
-| Frontend start | Login page renders; no console errors; `/api` proxy works |
-| Unauthenticated access | `GET /auth/me` → 401; wrong credentials → 401 |
-| Demo database `backend/safespeak_dev.db` | Unchanged (SHA-256 identical before and after verification) |
-| Secrets in git | None tracked. The live JWT secret and the demo passwords never appear in git history |
-| Signed-in UI walkthrough | Not performed by the assistant (demo credentials not read); covered by the API tests |
-| Docker / PostgreSQL stack | Not run locally (Docker not installed); verified in CI per `docs/ci-cd.md` |
+| Backend test suite (`pytest`, SQLite) | **414 passed, 13 skipped**. The skipped tests are PostgreSQL-only and run in GitHub Actions |
+| Frontend production build | **Succeeded** |
+| Light theme unchanged | Compiled CSS compared with the previous build: **0 existing declarations removed or changed**. The added rules are under `.dark`, except 6 for the new login-page toggle |
+| ML model loading and predictions | `hybrid_classifier+word_char_logistic:v3` loaded; calibrated category and priority confidences on new complaints |
+| End-to-end API checks (QA) | **26/26 passed**. Covered: login for every role, inactive and wrong-password refusal, 401 without a token, submission → triage → routing with a deadline, out-of-scope 404, viewer 403 on submit, admin-only demo endpoint, automatic TAT monitor escalation with no manual trigger, chain exhaustion, admin reassignment plus the stale-attempt 409, assistant scope and the two fixes, photo upload/serve, non-image upload 415 |
+| Dark mode (all roles) | Student, teaching, authority (review queue, review dialog), admin (dashboard charts), viewer, assistant, profile, automation, AI evaluation (charts, confusion matrix), notifications, dialogs, login page. An automated contrast audit found no dark-only text below 3:1; the only flags are white text on the orange accent badge and button, which are identical in light mode |
+| Responsive | 375, 768 and 1280 px in dark mode with no horizontal overflow; toggle reachable in every header |
+| No flicker / persistence | `theme-init.js` runs before the app bundle in the production `index.html`; the theme survives reloads; switching back to light restores the default exactly |
+| Profile photo under the real CSP | Production build served with the exact header from `deploy/nginx/default.conf`. **Old policy: photos blocked** (console CSP errors). **New policy: photos load**; `theme-init.js` also works under `script-src 'self'` |
+| Secrets in git | None tracked; the live JWT secret and the demo passwords never appear in history |
+| Docker / PostgreSQL | Docker is not installed on the development laptop. Verified by GitHub Actions: CI passed on `c777d40`; the new commit needs a push to run CI |
 
 ## Completed features (in scope)
 
@@ -43,42 +50,42 @@ The items under "Optional future work" are ideas only, **not pending requirement
   timeline, review/decision, summary, paging, general TAT/escalation/how-to answers, Hinglish
   phrases and typo tolerance.
 - Self-service profile with photo upload.
-- PES branding, a responsive layout (375 / 768 / 1280 px), and a collapsible sidebar.
-- Reproducible ML pipeline v3 with checksummed deployment.
+- **Light and dark themes** with a sun/moon toggle, remembered per browser, no flicker.
+- SafeSpeak branding (the PES University logo was removed on request), a responsive layout
+  (375 / 768 / 1280 px), and a collapsible sidebar.
+- Reproducible ML pipeline v3 with checksummed deployment; ML libraries pinned.
 - PostgreSQL support, Docker Compose stack, GitHub Actions CI, Codespaces dev container.
 - One-command local start and stop on Windows.
 
-## Work committed in this finalization (pending owner approval)
+## Remaining before public deployment
 
-The uncommitted changes found on 27 Nov 2026, which this finalization commit covers, belong to the
-in-scope assistant and admin-intervention features:
-
-- **`backend/app/services/assistant_service.py`**:
-  - Hinglish and typo normalisation;
-  - "when was it submitted";
-  - current escalation stage;
-  - general TAT/escalation/how-to answers.
-- **Assistant and admin-intervention tests.**
-- **`AdminInterventionPanel.jsx`**: the reassign UI becomes a dialog opened from the "Escalation
-  chain exhausted" alert on the complaint page.
-- **Matching docs**: `docs/assistant.md`, `docs/admin_intervention.md`.
+- Choose the hosting platform (zero-cost requirement); then write the platform-specific demo
+  configuration. Demo accounts need `ENVIRONMENT=development` with `DEMO_MODE=false`, because production
+  mode refuses demo accounts and `.test` addresses. Set up HTTPS for that platform.
+- Seed a separate synthetic demo database on the server, with a random password for each account.
+  Keep the admin and higher-authority accounts private.
 
 ## Known issues (reported, not fixed: fixes need owner approval)
 
-Verified = confirmed by reading the code. Suspected = inferred, not reproduced.
+Verified = confirmed by reading or running the code. Suspected = inferred, not reproduced.
 
 | # | Issue | Where | Status | Impact |
 |---|---|---|---|---|
-| 1 | Profile photos are blocked by the Content-Security-Policy in the Docker/nginx stack: `img-src` lacks `blob:` | `deploy/nginx/default.conf:19`, `tls.conf:32`; `frontend/src/components/Avatar.jsx:36` | Verified | Docker only; works in local dev |
-| 2 | The assistant answers "how do I check the status of my complaint" / "how can I see my queue" with the general guide instead of the status or queue (general topics are matched first) | `backend/app/services/assistant_service.py` (~line 890) | Verified | Minor |
-| 3 | The assistant repeats escalation sentences when a complaint has no escalation history | `assistant_service.py` (~lines 465–471) | Verified | Cosmetic |
-| 4 | numpy, scipy and joblib are not pinned. The model files were saved with numpy 2.5.3, scipy 1.18.1 and joblib 1.6.0, so a fresh install or Docker build could pull versions that cannot load them | `backend/requirements.txt` | Verified | Risk for fresh installs; the local venv is correct |
-| 5 | A category override after triage does not re-route; reroute and admin reassign keep the old escalation level | `complaint_service.py` (~458–483, 746–751) | Suspected | Edge case |
-| 6 | Notifications look only at the last 500 events system-wide | `analytics_service.py` (~164–185) | Suspected | Scale only |
-| 7 | The reassign dialog may lose focus or close during the page's 15–20 s auto-refresh | `ComplaintDetailPage.jsx`, `components/ui.jsx` Modal | Suspected | Minor UX |
-| 8 | `IN_PROGRESS` and `CLOSED` statuses exist in the model but no action sets them | `complaint_service.py` | Verified | By design for this scope |
-| 9 | Some older docs are stale: they call the chatbot, PostgreSQL and Docker "not implemented", or say "SQLite only" / "no scheduler" | `docs/progress.md`, `docs/FRIDAY_DEMO.md`, `docs/REVIEW_II_CHECKLIST.md` | Verified | Documentation only |
-| 10 | The component file is named `AdminInterventionPanel.jsx` but exports `AdminReassignDialog` | `frontend/src/components/` | Verified | Naming only |
+| 1 | A category override after triage does not re-route; reroute and admin reassign keep the old escalation level | `complaint_service.py` (~458–483, 746–751) | Suspected | Edge case |
+| 2 | Notifications look only at the last 500 events system-wide | `analytics_service.py` (~164–185) | Suspected | Scale only |
+| 3 | The reassign dialog may lose focus or close during the page's 15–20 s auto-refresh | `ComplaintDetailPage.jsx`, `components/ui.jsx` Modal | Suspected; not reproduced | Minor UX |
+| 4 | `IN_PROGRESS` and `CLOSED` statuses exist in the model but no action sets them | `complaint_service.py` | Verified | By design for this scope |
+| 5 | The component file is named `AdminInterventionPanel.jsx` but exports `AdminReassignDialog` | `frontend/src/components/` | Verified | Naming only |
+| 6 | White text on the orange accent (badge count, "New complaint" button) has 2.76:1 contrast in both themes | `app.css` `.btn-accent`, `NotificationBell.jsx` | Verified | Existing branding; unchanged |
+
+Fixed on 27 Nov 2026:
+- The CSP blocked profile photos.
+- The assistant queue misroute and its duplicated escalation sentence.
+- The ML library pins.
+- Stale docs, now marked as historical snapshots.
+
+The audit also suggested that "how do I check the status of my complaint" was misrouted. Re-testing
+showed it is the intended how-to answer, so it was left unchanged.
 
 Security notes (accepted for a prototype, documented in `docs/security.md`):
 
