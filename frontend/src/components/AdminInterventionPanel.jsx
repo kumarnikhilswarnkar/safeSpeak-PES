@@ -1,11 +1,11 @@
-import { ArrowRight, Building2, Clock, RefreshCw, ShieldAlert, UserCog } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, Clock, RefreshCw, UserCog } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { adminReassign, getInterventionOptions } from '../api/concerns.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { ROLE_SHORT, formatDateTime, personLabel } from '../utils/format.js'
 import { useToast } from './Toast.jsx'
-import { Alert, Card, Modal, Spinner } from './ui.jsx'
+import { Alert, Modal, Spinner } from './ui.jsx'
 
 const NO_DEPARTMENT = 'none'
 
@@ -14,12 +14,12 @@ function designation(u) {
 }
 
 /**
- * Administrator intervention for a complaint whose escalation chain is exhausted:
- * choose a department/office and an authority, give a mandatory reason, review the new
- * rule-based deadline, then confirm. The server re-checks everything (permission,
- * exhausted state, stale view, valid target) and records one append-only audit event.
+ * Administrator intervention for a complaint whose escalation chain is exhausted, opened from the
+ * "Reassign complaint" button: choose a department/office and an authority, give a mandatory
+ * reason, review the new rule-based deadline, then confirm. The server re-checks everything
+ * (permission, exhausted state, stale view, valid target) and records one append-only audit event.
  */
-export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
+export default function AdminReassignDialog({ complaint: c, open, onClose, onUpdated }) {
   const { authRequest } = useAuth()
   const toast = useToast()
   const [options, setOptions] = useState(null)
@@ -27,15 +27,22 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
   const [department, setDepartment] = useState('')
   const [targetId, setTargetId] = useState('')
   const [reason, setReason] = useState('')
-  const [confirming, setConfirming] = useState(false)
+  const [step, setStep] = useState('form')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
 
   const load = useCallback(() => {
     setLoadError(null)
+    setOptions(null)
     getInterventionOptions(authRequest, c.complaint_id).then(setOptions).catch(setLoadError)
   }, [authRequest, c.complaint_id])
-  useEffect(load, [load])
+  useEffect(() => {
+    if (open) {
+      setStep('form')
+      setError(null)
+      load()
+    }
+  }, [open, load])
 
   const candidates = useMemo(() => {
     if (!options || !department) return []
@@ -45,9 +52,10 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
   }, [options, department])
   const target = options?.candidates.find((u) => String(u.id) === targetId)
   const minReason = options?.reason_min_length ?? 10
-  const valid = target && reason.trim().length >= minReason
+  const valid = Boolean(target) && reason.trim().length >= minReason
   const hasInstitutionWide = options?.candidates.some((u) => u.department_id == null)
   const departmentName = (id) => options?.departments.find((d) => d.id === id)?.name ?? 'Institution-wide'
+  const close = useCallback(() => !saving && onClose(), [saving, onClose])
 
   async function confirm() {
     setSaving(true)
@@ -58,22 +66,52 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
         reason: reason.trim(),
         expected_assignee_id: c.assigned_to?.id ?? null,
       })
-      setConfirming(false)
       toast(`${c.complaint_id} is now with ${updated.assigned_to?.name}. They have been notified.`, { title: 'Complaint reassigned' })
+      setDepartment('')
+      setTargetId('')
+      setReason('')
       onUpdated(updated)
+      onClose()
     } catch (err) {
-      setError(err.status === 409 ? `${err.message} The page will show the latest state after you reload.` : err.message)
+      setError(err.status === 409 ? `${err.message} Close this dialog and reload the page to see the latest state.` : err.message)
     } finally {
       setSaving(false)
     }
   }
 
+  const footer =
+    step === 'form' ? (
+      <>
+        <button type="button" className="btn-secondary" onClick={close}>
+          Cancel
+        </button>
+        <button type="button" className="btn-primary" disabled={!options || !valid} onClick={() => setStep('confirm')}>
+          Review reassignment <ArrowRight className="size-4" />
+        </button>
+      </>
+    ) : (
+      <>
+        <button type="button" className="btn-secondary" onClick={() => setStep('form')} disabled={saving}>
+          <ArrowLeft className="size-4" /> Back
+        </button>
+        <button type="button" className="btn-primary" onClick={confirm} disabled={saving}>
+          {saving ? <Spinner /> : <RefreshCw className="size-4" />} Confirm reassignment
+        </button>
+      </>
+    )
+
   return (
-    <Card
-      title="Administrator intervention"
-      subtitle="The escalation chain is exhausted. Choose who handles this complaint next."
-      icon={ShieldAlert}
-      className="border-red-200 ring-1 ring-red-100"
+    <Modal
+      open={open}
+      size="lg"
+      title={step === 'form' ? `Reassign complaint ${c.complaint_id}` : 'Confirm reassignment'}
+      description={
+        step === 'form'
+          ? 'The escalation chain is exhausted. Choose who handles this complaint next.'
+          : 'This is recorded permanently in the audit trail. The complaint is not resolved by this action.'
+      }
+      onClose={close}
+      footer={footer}
     >
       {loadError ? (
         <Alert tone="red" title="Could not load reassignment options">
@@ -86,7 +124,7 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
         <div className="flex items-center gap-2 py-4 text-sm text-slate-500">
           <Spinner /> Loading eligible authorities…
         </div>
-      ) : (
+      ) : step === 'form' ? (
         <div className="space-y-5">
           <dl className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2">
             <div>
@@ -134,7 +172,7 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
             </div>
             <div>
               <label htmlFor="int-target" className="label flex items-center gap-1.5">
-                <UserCog className="size-4 text-slate-400" aria-hidden="true" /> Designation / authority
+                <UserCog className="size-4 text-slate-400" aria-hidden="true" /> New authority
               </label>
               <select id="int-target" className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} disabled={!department}>
                 <option value="">{department ? 'Choose…' : 'Choose a department first'}</option>
@@ -170,38 +208,15 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
           <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-slate-700">
-              New {options.new_stage === 'REVIEW' ? 'review' : 'resolution'} deadline from the configured TAT rules:{' '}
-              <strong>{options.tat.hours} h</strong> (rule #{options.tat.rule_id}), about {formatDateTime(options.tat.deadline_at)}. The
-              complaint stays open ({options.new_status === 'PENDING_REVIEW' ? 'awaiting the new authority’s review' : 'assigned'}) and is
-              monitored again.
+              New deadline (set by the configured TAT rules, not typed in): {options.new_stage === 'REVIEW' ? 'review' : 'resolution'}{' '}
+              time <strong>{options.tat.hours} h</strong> (rule #{options.tat.rule_id}), about{' '}
+              <strong>{formatDateTime(options.tat.deadline_at)}</strong>. The complaint stays open (
+              {options.new_status === 'PENDING_REVIEW' ? 'awaiting the new authority’s review' : 'assigned'}) and is monitored again.
             </p>
           </div>
-
-          <div className="flex justify-end">
-            <button type="button" className="btn-primary w-full sm:w-auto" disabled={!valid} onClick={() => setConfirming(true)}>
-              Review and reassign
-            </button>
-          </div>
         </div>
-      )}
-
-      <Modal
-        open={confirming}
-        title="Confirm reassignment"
-        description="This is recorded permanently in the audit trail. The complaint is not resolved by this action."
-        onClose={() => !saving && setConfirming(false)}
-        footer={
-          <>
-            <button type="button" className="btn-secondary" onClick={() => setConfirming(false)} disabled={saving}>
-              Cancel
-            </button>
-            <button type="button" className="btn-primary" onClick={confirm} disabled={saving}>
-              {saving ? <Spinner /> : <RefreshCw className="size-4" />} Confirm reassignment
-            </button>
-          </>
-        }
-      >
-        {target && (
+      ) : (
+        target && (
           <div className="space-y-3 text-sm">
             <div className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3 sm:flex-row sm:items-center">
               <span className="min-w-0 flex-1">
@@ -225,8 +240,8 @@ export default function AdminInterventionPanel({ complaint: c, onUpdated }) {
             </p>
             {error && <Alert tone="red">{error}</Alert>}
           </div>
-        )}
-      </Modal>
-    </Card>
+        )
+      )}
+    </Modal>
   )
 }

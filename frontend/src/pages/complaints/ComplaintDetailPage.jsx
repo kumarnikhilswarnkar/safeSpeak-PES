@@ -23,7 +23,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getConcern, getRerouteTargets, reviewConcern, simulateBreach } from '../../api/concerns.js'
 import { getAutomation, runAutomationNow } from '../../api/insights.js'
 import { useAuth } from '../../auth/AuthContext.jsx'
-import AdminInterventionPanel from '../../components/AdminInterventionPanel.jsx'
+import AdminReassignDialog from '../../components/AdminInterventionPanel.jsx'
 import AiAnalysisCard from '../../components/AiAnalysisCard.jsx'
 import AppShell from '../../components/AppShell.jsx'
 import AuditTimeline from '../../components/AuditTimeline.jsx'
@@ -62,6 +62,7 @@ export default function ComplaintDetailPage() {
   const loader = useCallback(() => getConcern(authRequest, code), [authRequest, code])
   const { data: c, error, loading, setData, reload } = useLoader(loader)
   const now = useNow()
+  const [reassignOpen, setReassignOpen] = useState(false)
 
   // Keep an open case fresh, so an automatic escalation appears without a manual reload.
   useEffect(() => {
@@ -134,15 +135,22 @@ export default function ComplaintDetailPage() {
         <Alert tone="red" icon={ShieldAlert} title="Escalation chain exhausted — administrator attention needed" className="mt-4">
           The deadline passed at the highest configured level, so no further automatic escalation is possible.{' '}
           {canIntervene
-            ? 'Use the Administrator intervention section below to reassign it with a reason and a new deadline.'
-            : 'It is flagged for an administrator, who can reassign it to another authority with a new deadline.'}
+            ? 'Reassign it to another authority with a reason; the new deadline comes from the TAT rules.'
+            : isOperator
+              ? 'Your session does not include the reassignment permission. If you are the administrator, the API server may be running older code: restart it and sign in again.'
+              : 'It is flagged for an administrator, who can reassign it to another authority with a new deadline.'}
+          {canIntervene && (
+            <div className="mt-3">
+              <button type="button" className="btn-primary w-full sm:w-auto" onClick={() => setReassignOpen(true)}>
+                <UserCog className="size-4" /> Reassign complaint
+              </button>
+            </div>
+          )}
         </Alert>
       )}
 
       {canIntervene && (
-        <div className="mt-6">
-          <AdminInterventionPanel complaint={c} onUpdated={setData} />
-        </div>
+        <AdminReassignDialog complaint={c} open={reassignOpen} onClose={() => setReassignOpen(false)} onUpdated={setData} />
       )}
 
       <div className="stagger mt-6 grid gap-6 xl:grid-cols-3">

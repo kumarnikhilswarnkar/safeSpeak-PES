@@ -96,8 +96,8 @@ export default function AdminDashboard() {
 
           {o.attention.length > 0 && (
             <Alert tone="red" icon={ShieldAlert} title={`${o.attention.length} complaint(s) need administrator attention`} className="mt-6">
-              The escalation chain is exhausted for the complaints below. Open each one and use the Administrator intervention
-              section to reassign it with a reason and a new deadline.
+              The escalation chain is exhausted for the complaints below. Open each one and use the Reassign complaint button
+              to give it to another authority with a reason and a new deadline.
               <ul className="mt-2 flex flex-wrap gap-2">
                 {o.attention.map((a) => (
                   <li key={a.complaint_id}>

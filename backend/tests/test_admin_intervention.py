@@ -172,6 +172,20 @@ def test_only_admin_can_intervene(client, world, exhausted, who):
     assert client.post(f"{CONCERNS}/{code}/admin-reassign", json={}).status_code == 401
 
 
+@pytest.mark.parametrize("who", ["student", "teaching", "authority", "dean", "director", "viewer", "admin"])
+def test_only_admin_session_advertises_the_reassign_action(client, world, who):
+    # The complaint page shows the "Reassign complaint" button only when /auth/me lists this
+    # permission; a backend that does not send it leaves the administrator without the action.
+    perms = client.get("/api/v1/auth/me", headers=world.h(who)).json()["permissions"]
+    assert ("intervene_exhausted_complaints" in perms) is (who == "admin")
+
+
+def test_detail_exposes_what_the_reassign_button_needs(client, world, exhausted):
+    # breached_at_top + an open status + the current assignee (sent as expected_assignee_id).
+    assert exhausted["breached_at_top"] is True and exhausted["status"] in ("PENDING_REVIEW", "ASSIGNED")
+    assert exhausted["assigned_to"]["id"] == world.users["director"].id
+
+
 def test_intervention_requires_exhausted_open_complaint(client, world):
     world.model.set("Hostel", 0.9, "Medium", 0.9)
     code = submit(client, world, "student", HOSTEL)["complaint_id"]

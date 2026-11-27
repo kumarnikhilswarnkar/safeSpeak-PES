@@ -22,6 +22,20 @@ Tests: `backend/tests/test_assistant.py`.
 | Human review / decision | "has a human reviewed it?", "what was the final decision?" | whether review was required and why, the reviewer's decision (accepted/changed, values, note, time) or that it is still waiting |
 | Summary | "tell me about that complaint" | status, authority, deadline, escalations, decision |
 | Paging | "show more", "next", "show all" | next page (8) or everything (up to 50 at a time) of the last list |
+| Submission date | "when was it submitted?" | `complaints.created_at` (also included in every status answer) |
+| Current escalation stage | "current escalation stage", "what level is it at?" | current step of N, current authority, and the next step if the deadline is missed (from the configured chain) |
+| General: TAT | "what is TAT?", "TAT for a critical complaint" | the active `tat_rules` rows (review and resolution hours per priority and step, category rules) |
+| General: escalation | "what does escalation mean?", "how does escalation work?" | the active `escalation_rules` chains |
+| Guidance | "how do I submit a complaint?", "how can I track it?", "what happens after I submit?", "can I choose the priority?", "what are the categories?", "what is human review?" | fixed policy text and the application's own labels; tracking adds the user's own complaint count |
+
+**Understanding different phrasings (no language model).** Before the patterns are matched, the
+message is normalised: common Hinglish phrases are mapped to English ("kis ke paas hai" → "who is
+handling", "kab tak" → "when deadline", "kya hua" → "status", "mera" → "my"), and words close to
+the assistant's vocabulary are corrected with `difflib` ("staus" → "status", "deadine" →
+"deadline"). Synonyms such as "who is looking into it", "how much time is left" and "is it
+overdue?" map to the authority and deadline answers. General questions ("what is TAT?") get a
+general answer built from the configured rules and never mention a particular complaint; "what is
+the TAT of my complaint" is still answered about the user's complaint.
 
 A complaint ID (`SSP-YYYY-NNNNNN`; `ssp 2026 12` is also understood) selects the complaint.
 Without an ID, a follow-up uses the complaint from the previous answer ("it", "its deadline",

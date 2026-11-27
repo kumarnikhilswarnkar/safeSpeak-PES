@@ -76,3 +76,6 @@ backend/media/
 
 # Local start/stop script logs and PID file
 backend/logs/
+
+# Personal academic deliverables (reports, slides, datasets, lab work): local only
+deliverables/

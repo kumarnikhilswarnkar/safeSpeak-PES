@@ -13,14 +13,22 @@ Tests: `backend/tests/test_admin_intervention.py`.
 
 1. The administrator dashboard lists exhausted complaints ("need administrator attention").
 2. On the complaint page the administrator sees the full case (description, AI recommendation,
-   human decisions, audit trail, TAT and escalation history) and an **Administrator
-   intervention** section.
-3. Choose a **department/office**, then a **designation/authority** in it (active department or
-   higher authorities; never the complainant or the current assignee).
+   human decisions, audit trail, TAT and escalation history) and, in the red "Escalation chain
+   exhausted" alert, a **Reassign complaint** button that opens the reassignment dialog. Other
+   roles never get the button (the page checks `intervene_exhausted_complaints` from `/auth/me`;
+   the API enforces it again).
+3. In the dialog, choose a **department/office**, then the **new authority** in it (active
+   department or higher authorities; never the complainant or the current assignee).
 4. Enter a **mandatory reason** (at least 10 characters).
 5. The **new deadline** comes from the configured TAT rules (same stage, category, priority and
    chain step) and is shown before confirming.
-6. Confirm in a dialog that shows previous -> new authority, reason and deadline.
+6. Review and confirm (previous -> new authority, reason and deadline). The administrator cannot
+   type a deadline: it always comes from the TAT rules, so the rules are not bypassed.
+
+If an administrator sees the alert but no button, their session has no
+`intervene_exhausted_complaints` permission. The usual cause is an API process started before this
+feature existed (for example a `uvicorn` started without `--reload`): restart it and sign in again.
+The page says this explicitly instead of hiding the action silently.
 
 ## What the system does
 

@@ -16,17 +16,20 @@ same reply as one that does not exist. Every value comes from the database; when
 records do not say something (e.g. an authority's internal reasons) the reply says so.
 Messages are not stored.
 """
+import difflib
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.permissions import Permission, has_permission
+from app.core.taxonomy import CATEGORIES, PRIORITIES
 from app.core.timeutil import utcnow
-from app.models import OPEN_STATUSES, Complaint, User
+from app.models import OPEN_STATUSES, Complaint, EscalationRule, TATRule, User
 from app.schemas.complaint import ComplaintDetailOut, complaint_detail_out, complaint_out
 from app.services import complaint_service
 from app.services.errors import NotFoundError
@@ -43,9 +46,12 @@ INTENT_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
               r"\bshow (me )?(my |all )?complaints\b", r"\bhow many\b")),
     ("queue", (r"\bqueue\b", r"assigned to me", r"\bto review\b", r"\bpending review\b", r"\bmy (tasks|work)\b")),
     ("overdue", (r"\boverdue\b", r"\bbreach", r"\blate\b", r"\bmissed\b")),
-    ("deadline", (r"\bdeadline\b", r"\btat\b", r"\bdue\b", r"time left", r"how long", r"\bwhen\b", r"\bturnaround\b")),
-    ("authority", (r"\bwho\b", r"\bauthority\b", r"\bhandl", r"\bassigned\b", r"\bofficer\b", r"\breviewer\b")),
-    ("escalation", (r"escalat",)),
+    ("deadline", (r"\bdeadline\b", r"\btat\b", r"\bdue\b", r"time left", r"how long", r"\bwhen\b", r"\bturnaround\b",
+                  r"time (is )?(left|remaining)", r"how much time", r"\bremaining\b")),
+    ("authority", (r"\bwho\b", r"\bauthority\b", r"\bhandl", r"\bassigned\b", r"\bofficer\b", r"\breviewer\b",
+                   r"looking (into|at)", r"\bdealing with\b", r"\bin charge\b", r"\bresponsible\b")),
+    ("escalation", (r"escalat", r"\b(which|what|current) (step|level|stage)\b")),
+    ("submitted", (r"\bsubmitted\b", r"\bsubmission\b", r"\bfiled\b", r"\braised\b", r"\blodged\b", r"\bcreated\b")),
     ("timeline", (r"\btimeline\b", r"\bhistory\b", r"what happened", r"\bevents?\b", r"\bupdates?\b", r"\bactivity\b")),
     ("classification", (r"\bcategory\b", r"\bpriority\b", r"\bclassif", r"\bai\b", r"\bmodel\b", r"\bconfiden")),
     ("review", (r"human review", r"\breview(ed|ing)?\b(?! queue)", r"\bdecision\b", r"\bdecided\b", r"\boverrid",
@@ -59,8 +65,59 @@ INTENT_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
     ("status", (r"\bstatus\b", r"\bprogress\b", r"where is", r"what'?s happening", r"\bupdate on\b", r"\btrack")),
 ]
 # Order in which several questions about one complaint are answered.
-COMPLAINT_INTENTS = ("why", "status", "review", "deadline", "authority", "escalation", "timeline",
+COMPLAINT_INTENTS = ("why", "status", "submitted", "review", "deadline", "authority", "escalation", "timeline",
                      "classification", "resolution", "summary")
+
+# General questions (no particular complaint) answered from the configured rules and the
+# application's own policy, e.g. "what is TAT?", "how do I submit a complaint?".
+GENERAL_TOPICS: list[tuple[str, tuple[str, ...]]] = [
+    ("guide_submit", (r"\bhow (do|can|should|to) (i |we )?(submit|file|raise|register|lodge|make|create|write)\b",
+                      r"\b(submit|file|raise|lodge|register) (a |an |new )?(complaint|concern|grievance)\b",
+                      r"\bhow\b.*\bnew complaint\b")),
+    ("guide_after", (r"\bwhat happens (after|next|when|once)\b", r"\bafter (i |we )?(submit|file|raise)\b",
+                     r"\bwhat (is|are) the (process|steps)\b", r"\bhow does (it|safespeak|the system|this) work\b")),
+    ("guide_track", (r"\bhow (do|can|to) (i |we )?(track|check|follow|see|know)\b", r"\bwhere (can|do) i (see|check|track)\b")),
+    ("tat_info", (r"\bwhat (is|does) (a |the )?(tat|turnaround)\b", r"\b(tat|turnaround) (means?|meaning)\b",
+                  r"\bmeaning of (tat|turnaround)\b",
+                  r"\bhow (long|much time) (does|do|will|would|is) (a |an |the )?(low|medium|high|critical)\b",
+                  r"\bhow (long|much time) (does|do|will) (a |an )?(complaint|concern)s? (usually |normally )?take\b",
+                  r"\b(tat|deadline) (for|of) (a |an )?(low|medium|high|critical)\b")),
+    ("escalation_info", (r"\bwhat (is|does) (an )?escalation\b", r"\bescalation (means?|meaning)\b",
+                         r"\bmeaning of escalation\b", r"\bhow does escalation work\b",
+                         r"\bwhen (is|are|does|do) (a )?complaints? (get )?escalat",
+                         r"\bescalation (chains?|levels?|hierarchy|process)\b")),
+    ("priority_info", (r"\bcan i (choose|set|select|change|pick) (the |my )?priority\b",
+                       r"\bwhat (are|is) (the )?priorit(y|ies)( levels)?\b", r"\bpriority levels\b",
+                       r"\bwho (decides|sets|chooses) (the )?priority\b")),
+    ("category_info", (r"\bwhat (are|is) (the )?categor(y|ies)\b", r"\bwhich categor", r"\b(list|types) of (categories|complaints)\b")),
+    ("review_info", (r"\bwhat is (a )?human review\b", r"\bwhy (do|does|would) .*\bhuman review\b",
+                     r"\bhow does (the )?ai (work|decide|classify)\b", r"\bwhat does the ai do\b")),
+]
+SPECIFIC_RE = re.compile(r"\bmy (complaint|concern|case)\b(?!s)")
+
+# Hinglish phrases mapped to the English words the patterns use (applied in this order), and
+# a fixed vocabulary for correcting typos ("staus" -> "status"). Deterministic, no language model.
+HINGLISH: list[tuple[str, str]] = [
+    (r"\bkis ?ke (pa+s|hath)\b", "who is handling"),
+    (r"\b(kaun|kon) (dekh|handle) (raha|rahi|kar)\b", "who is handling"),
+    (r"\bkab tak\b", "when deadline"),
+    (r"\bkitna (time|samay|waqt)\b", "how much time"),
+    (r"\bkya hua\b|\bkya status\b|\bstatus kya\b", "status"),
+    (r"\b(der|deri|late)\s+(kyu|kyun|kyon)\b", "why delay"),
+    (r"\b(kyu|kyun|kyon)\b", "why"),
+    (r"\bkab\b", "when"),
+    (r"\b(kaun|kon)\b", "who"),
+    (r"\b(kahan|kaha|kidhar)\b", "where is"),
+    (r"\b(shikayat|shikaayat)\b", "complaint"),
+    (r"\b(mera|meri|mere)\b", "my"),
+    (r"\b(hal|solve|thik|theek) (hua|hui|ho gaya|hogaya)\b", "resolved"),
+    (r"\bescalate (hua|hui|ho gaya|hogaya)\b", "escalated"),
+    (r"\bkaise\b", "how"),
+]
+VOCABULARY = ("status", "deadline", "escalation", "escalated", "authority", "handling", "timeline", "history",
+              "category", "priority", "resolved", "review", "reviewed", "complaint", "complaints", "overdue",
+              "submitted", "progress", "update", "assigned", "queue", "summary", "details", "explain", "submit",
+              "track", "turnaround", "remaining")
 
 MORE_RE = re.compile(r"^\s*(please\s+)?((show|see|load|give|list)\s+(me\s+)?)?(the\s+)?(more|next|rest|remaining)\b"
                      r"|\bnext page\b|\bshow (me )?(the )?(rest|remaining)\b|\bmore (complaints|results|items)\b|\bcontinue\b")
@@ -115,6 +172,13 @@ ROLE_LABEL = {
     "higher_authority": "Higher authority",
 }
 STAGE_LABEL = {"REVIEW": "review", "RESOLUTION": "resolution"}
+COMPLAINANT_LABEL = {
+    "student": "a student",
+    "teaching_staff": "a teaching staff member",
+    "non_teaching_staff": "a non-teaching staff member",
+    "department_authority": "a department authority",
+    "higher_authority": "a higher authority",
+}
 
 NOT_FOUND = ("I couldn't find a complaint with ID {code} that you have access to. "
              "Check the ID (format SSP-YYYY-NNNNNN), or ask “show my complaints”.")
@@ -150,9 +214,38 @@ def _normalize(text: str) -> str:
     return " ".join(text.lower().replace("’", "'").replace("‘", "'").split())
 
 
+def _correct(token: str) -> str:
+    if len(token) < 4 or not token.isalpha() or token in VOCABULARY:
+        return token
+    match = difflib.get_close_matches(token, VOCABULARY, n=1, cutoff=0.85)
+    return match[0] if match else token
+
+
+def understand(text: str) -> str:
+    """Normalised text with Hinglish phrases mapped to English and typos corrected."""
+    t = _normalize(text)
+    for pattern, replacement in HINGLISH:
+        t = re.sub(pattern, replacement, t)
+    return re.sub(r"[a-z]+", lambda m: _correct(m.group(0)), t)
+
+
+def general_topic(text: str) -> str | None:
+    """A general question (not about one complaint): "what is TAT?", "how do I submit?"."""
+    lowered = understand(text)
+    for name, patterns in GENERAL_TOPICS:
+        if any(re.search(p, lowered) for p in patterns):
+            if SPECIFIC_RE.search(lowered) and not name.startswith("guide_"):
+                return None  # "what is the TAT of my complaint" is about that complaint
+            return name
+    return None
+
+
 def detect_intents(text: str) -> list[str]:
-    lowered = _normalize(text)
+    lowered = understand(text)
     found = [name for name, patterns in INTENT_PATTERNS if any(re.search(p, lowered) for p in patterns)]
+    if "submitted" in found and "deadline" in found and not re.search(
+            r"\bdeadline\b|\btat\b|\bdue\b|time left|how long|how much time", lowered):
+        found.remove("deadline")  # "when was it submitted" asks for the submission date
     if "queue" in found and "authority" in found:
         found.remove("authority")  # "assigned to me" is about the queue, not "who is assigned"
     if "queue" in found and "review" in found:
@@ -268,7 +361,7 @@ def _status(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
         if d.resolution_note:
             text += f" Resolution note: “{d.resolution_note}”"
         return text
-    lines = [f"{head} — {d.category}, {d.priority} priority."]
+    lines = [f"{head} — {d.category}, {d.priority} priority. Submitted on {_when(d.created_at, s)}."]
     if d.status == "PENDING_REVIEW":
         reasons = ", ".join(REASON_LABEL.get(r, r) for r in d.review_reasons) or "flagged by the system"
         lines.append(f"It is waiting for a human reviewer, {_person(d.assigned_to)}, because: {reasons}.")
@@ -347,13 +440,35 @@ def _authority(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
     return text
 
 
+def _stage(d: ComplaintDetailOut, s: Settings) -> str:
+    """Where the complaint is in its chain now, and what happens if the current deadline is missed."""
+    chain = (d.routing or {}).get("chain") or []
+    of = f" of {len(chain)}" if chain else ""
+    if d.status not in OPEN_STATUSES:
+        return f"It finished at step {d.escalation_level}{of} of its chain, with {_person(d.assigned_to)}."
+    text = f"Current stage: step {d.escalation_level}{of}, with {_person(d.assigned_to)}."
+    if d.breached_at_top:
+        return text + " There is no higher step, so an administrator has to reassign it."
+    nxt = next((step for step in chain if step["level"] == d.escalation_level + 1), None)
+    if nxt:
+        return text + (f" If the deadline ({_when(d.tat.deadline_at, s)}) is missed, it moves automatically to step "
+                       f"{nxt['level']}: {nxt['label']}.")
+    return text + " This is the last step of its chain: if this deadline is missed, an administrator reassigns it."
+
+
+def _submitted(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
+    by = COMPLAINANT_LABEL.get(d.complainant.role, d.complainant.role.replace("_", " "))
+    return (f"{d.complaint_id} was submitted on {_when(d.created_at, s)} by {by}. "
+            f"It is {STATUS_LABEL.get(d.status, d.status).lower()} ({d.category}, {d.priority} priority).")
+
+
 def _escalation(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
     history = d.escalation.history
     if not history:
         base = f"{d.complaint_id} has not been escalated; it is at step {d.escalation_level} of its escalation chain."
         if d.status in OPEN_STATUSES:
             base += " If the deadline passes, the system escalates it automatically to the next level."
-        return base
+        return base + " " + _stage(d, s)
     steps = []
     for h in history:
         when = _when(h.at, s)
@@ -367,10 +482,7 @@ def _escalation(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
             how = "automatically" if h.automatic else "manually"
             steps.append(f"{when}: the deadline was missed, so it was escalated {how} from step {h.from_level} to "
                          f"step {h.to_level} ({_person(h.to_assignee)})")
-    text = f"Escalation history of {d.complaint_id} ({len(history)} event(s)):\n" + _bullets(steps)
-    if d.breached_at_top:
-        text += "\nIt now needs administrator attention."
-    return text
+    return f"Escalation history of {d.complaint_id} ({len(history)} event(s)):\n" + _bullets(steps) + "\n" + _stage(d, s)
 
 
 def _timeline_card(d: ComplaintDetailOut) -> dict[str, Any]:
@@ -468,6 +580,7 @@ def _summary(d: ComplaintDetailOut, s: Settings, technical: bool) -> str:
 ANSWERS = {
     "why": _why,
     "status": _status,
+    "submitted": _submitted,
     "review": _review,
     "deadline": _deadline,
     "authority": _authority,
@@ -494,6 +607,8 @@ def _complaint_reply(db: Session, settings: Settings, user: User, code: str, int
         return AssistantReply(NOT_FOUND.format(code=code), "not_found", None,
                               suggestions=["Show my complaints", "Help"])
     d = complaint_detail_out(c, settings, complaint_service.routing_context(db, c))
+    if "overdue" in intents and "deadline" not in intents:
+        intents = [*intents, "deadline"]  # "is SSP-... overdue?" is answered by its deadline
     asked = [i for i in COMPLAINT_INTENTS if i in intents] or ["status"]
     technical = _technical(user)
     parts = [ANSWERS[i](d, settings, technical) for i in asked]
@@ -600,21 +715,137 @@ def _help(user: User) -> AssistantReply:
         "• whether a human reviewed it and what was decided, its timeline, category/priority and resolution",
         "• a list of your complaints (say “show more” for the next page)"
         + (" or your review queue" if has_permission(user.role, Permission.VIEW_ASSIGNED_COMPLAINTS) else ""),
+        "• how to submit or track a complaint, what happens after you submit, what TAT and escalation mean",
         "After you ask about a complaint you can just say “who is handling it?” or “why is it unresolved?”. "
-        "To file a new complaint, use “New complaint”. I cannot change complaints.",
+        "Hinglish works too, e.g. “kis ke paas hai?”, “kab tak hoga?”. I cannot change complaints.",
     ]
     suggestions = ["Show my complaints"]
     if has_permission(user.role, Permission.VIEW_ASSIGNED_COMPLAINTS):
         suggestions.append("What is in my queue?")
-    suggestions.append("Any overdue complaints?")
+    suggestions += ["How do I submit a complaint?", "What is TAT?"]
     return AssistantReply("\n".join(lines), "help", suggestions=suggestions)
+
+
+# --- general questions -----------------------------------------------------------------------
+# Answered from the configured rules in the database (TAT rules, escalation chains) and the
+# application's fixed policy; they never mention any particular complaint.
+
+def _hours(h: float) -> str:
+    return f"{h:g} h"
+
+
+def _tat_info(db: Session, text: str) -> str:
+    rules = db.scalars(select(TATRule).where(TATRule.is_active.is_(True))).all()
+    if not rules:
+        return "No TAT rules are configured, so no deadlines can be set at the moment."
+    generic = [r for r in rules if r.category is None]
+    review = {r.priority: r.tat_hours for r in generic if r.stage == "REVIEW" and r.priority and r.escalation_level is None}
+    resolution = {(r.escalation_level, r.priority): r.tat_hours for r in generic
+                  if r.stage == "RESOLUTION" and r.priority and r.escalation_level}
+    steps = sorted({level for level, _ in resolution})
+    specific = [r for r in rules if r.category is not None]
+    intro = ("TAT (turnaround time) is the time allowed to act on a complaint. Every complaint gets a deadline from "
+             "the configured TAT rules (the most specific rule wins); if it passes, the complaint is escalated "
+             "automatically to the next authority.")
+    asked = next((p for p in PRIORITIES if re.search(rf"\b{p.lower()}\b", text)), None)
+    lines = []
+    for p in ([asked] if asked else reversed(PRIORITIES)):
+        parts = []
+        if p in review:
+            parts.append(f"human review {_hours(review[p])}")
+        parts += [f"resolution at step {lvl} {_hours(resolution[(lvl, p)])}" for lvl in steps if (lvl, p) in resolution]
+        if parts:
+            lines.append(f"{p}: " + ", ".join(parts))
+        if asked:
+            lines += [f"{r.category}: {_hours(r.tat_hours)} ({r.stage.lower()})" for r in specific if r.priority == p]
+    text_out = intro + "\nConfigured deadlines:\n" + _bullets(lines)
+    if not asked and specific:
+        text_out += f"\nSome categories have their own rules ({len(specific)} rule(s)); ask e.g. “TAT for a critical complaint”."
+    return text_out + "\nThese values come from the database and are sample values for this prototype."
+
+
+def _escalation_info(db: Session) -> str:
+    rules = db.scalars(select(EscalationRule).where(EscalationRule.is_active.is_(True))).all()
+    chains: dict[str, list[EscalationRule]] = {}
+    for r in sorted(rules, key=lambda r: (r.category is not None, r.category or "", r.escalation_level)):
+        chains.setdefault(r.category or "Default (all other categories)", []).append(r)
+    lines = [f"{name}: " + " → ".join(f"{r.escalation_level}. {r.label}" for r in chain) for name, chain in chains.items()]
+    return ("Escalation means that when a complaint's deadline (TAT) passes without a resolution, SafeSpeak's automatic "
+            "TAT monitor moves it to the next authority in its chain and gives it a new deadline. If the last authority "
+            "also misses it, an administrator reassigns it with a reason.\nConfigured escalation chains:\n"
+            + (_bullets(lines) if lines else "• none configured"))
+
+
+GUIDES = {
+    "guide_submit": ("How to submit a complaint:\n" + _bullets([
+        "Open “New complaint” in the menu.",
+        "Describe the problem in your own words (at least 10 characters). You only write the description; "
+        "your identity comes from your login.",
+        "Press Submit. You get an ID like SSP-2026-000123: keep it to track the complaint.",
+        "The AI suggests a category and priority. If it is unsure, or the complaint is High/Critical, a person reviews it.",
+        "It is assigned to the responsible authority with a deadline (TAT). Ask me “status of <ID>” any time.",
+    ])),
+    "guide_track": ("How to track a complaint:\n" + _bullets([
+        "Open “My complaints” to see all your complaints with status, deadline and escalation step.",
+        "Open one to see its full timeline (every action is recorded).",
+        "Or ask me: “status of SSP-2026-000123”, “who is handling it?”, “what is its deadline?”, "
+        "“has it been escalated?”.",
+        "You also get in-app notifications when it is reviewed, escalated, reassigned or resolved.",
+    ])),
+    "guide_after": ("What happens after you submit:\n" + _bullets([
+        "SafeSpeak creates a unique ID and the AI suggests a category and priority with a confidence score.",
+        "If the AI is not confident enough, or the priority is High/Critical, the complaint goes to a human reviewer first.",
+        "It is assigned to the first authority of the escalation chain for its category, with a deadline (TAT).",
+        "The authority accepts or corrects the AI suggestion, reroutes it, or resolves it with a note.",
+        "If a deadline is missed, it is escalated automatically to the next authority; at the end of the chain an "
+        "administrator reassigns it.",
+        "Every step is recorded in an audit trail that you can see on the complaint page.",
+    ])),
+    "priority_info": ("Priority levels: " + ", ".join(PRIORITIES) + ". You do not choose the priority: the AI suggests "
+                      "it from your description and an authorised reviewer can change it. Every High or Critical "
+                      "complaint is always reviewed by a person."),
+    "category_info": ("Complaint categories: " + ", ".join(CATEGORIES) + ". You do not choose the category: the AI "
+                      "suggests it and a reviewer can correct it; the category decides which authorities handle it."),
+    "review_info": ("Human review: the AI only recommends a category and priority, each with a confidence score. A "
+                    "person reviews the complaint first if the AI is not confident enough about either one, or if the "
+                    "priority is High or Critical. The reviewer can accept the suggestion, change it or reroute the "
+                    "complaint; the AI's original suggestion is kept unchanged for transparency."),
+}
+GENERAL_SUGGESTIONS = {
+    "guide_submit": ["How can I track my complaint?", "What happens after I submit?"],
+    "guide_track": ["Show my complaints", "Any overdue complaints?"],
+    "guide_after": ["What is TAT?", "What does escalation mean?"],
+    "tat_info": ["TAT for a critical complaint", "What does escalation mean?"],
+    "escalation_info": ["What is TAT?", "Show my complaints"],
+    "priority_info": ["What is human review?", "What are the categories?"],
+    "category_info": ["Can I choose the priority?", "How do I submit a complaint?"],
+    "review_info": ["Can I choose the priority?", "What happens after I submit?"],
+}
+
+
+def _general_reply(db: Session, user: User, topic: str, text: str) -> AssistantReply:
+    if topic == "tat_info":
+        reply = _tat_info(db, text)
+    elif topic == "escalation_info":
+        reply = _escalation_info(db)
+    elif topic == "guide_submit" and not has_permission(user.role, Permission.SUBMIT_COMPLAINT):
+        reply = "Your account cannot submit complaints; it can view complaints in its scope. Ask “show complaints”."
+    else:
+        reply = GUIDES[topic]
+    if topic == "guide_track" and has_permission(user.role, Permission.VIEW_OWN_COMPLAINTS):
+        mine = complaint_service.list_mine(db, user)
+        if mine:
+            open_count = sum(c.status in OPEN_STATUSES for c in mine)
+            reply += f"\nYou have {len(mine)} complaint(s), {open_count} open."
+    suggestions = list(GENERAL_SUGGESTIONS.get(topic, []))
+    return AssistantReply(reply, topic, suggestions=suggestions)
 
 
 # --- entry point -----------------------------------------------------------------------------
 
 def respond(db: Session, settings: Settings, user: User, message: str, context_complaint_id: str | None = None,
             list_context: dict | None = None) -> AssistantReply:
-    text = _normalize(message)
+    text = understand(message)
     codes = find_codes(message)
     intents = detect_intents(message)
     complaint_intents = [i for i in intents if i in COMPLAINT_INTENTS]
@@ -655,7 +886,12 @@ def respond(db: Session, settings: Settings, user: User, message: str, context_c
             return AssistantReply("I don't have a list to pick from. Ask “show my complaints” first, or give the "
                                   "complaint ID.", "clarify", suggestions=["Show my complaints"])
 
-    # 4. Lists and queues.
+    # 4. General questions ("what is TAT?", "how do I submit?"), unless they point at a complaint.
+    topic = general_topic(message)
+    if topic and not (refers and context):
+        return _general_reply(db, user, topic, text)
+
+    # 5. Lists and queues.
     if "queue" in intents:
         return _queue_reply(db, settings, user)
     if "overdue" in intents and not complaint_intents and not (refers and context):

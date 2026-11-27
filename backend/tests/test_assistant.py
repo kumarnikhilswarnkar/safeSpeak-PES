@@ -301,3 +301,123 @@ def test_assistant_reports_admin_intervention(client, db, world):
     assert "reassigned it from" in esc and "Warden office of CSE block handles it." in esc
     why = ask_ctx(client, world, "student", "why is it unresolved?", context=code)["reply"]
     assert "an administrator reassigned it" in why
+
+
+# --- context-aware understanding (no language model) --------------------------------------
+
+from sqlalchemy import select  # noqa: E402
+
+from app.models import EscalationRule, TATRule  # noqa: E402
+from app.services.assistant_service import general_topic, understand  # noqa: E402
+
+
+def _expire(db, code):
+    c = db.scalar(select(Complaint).where(Complaint.complaint_code == code))
+    c.deadline_at = utcnow() - timedelta(minutes=5)
+    db.commit()
+
+
+def test_status_reports_the_stored_submission_date(client, db, world, settings, hostel):
+    code = hostel["complaint_id"]
+    stored = db.scalar(select(Complaint).where(Complaint.complaint_code == code)).created_at.astimezone(settings.tz)
+    expected = f"{stored.day} {stored:%b %Y, %H:%M}"
+    status = ask(client, world, "student", f"status of {code}")
+    assert expected in status["reply"] and status["cards"][0]["created_at"].startswith(hostel["created_at"][:16])
+    body = ask(client, world, "student", f"when was {code} submitted?")
+    assert body["intent"] == "submitted" and expected in body["reply"] and "a student" in body["reply"]
+
+
+def test_current_escalation_stage_and_next_step(client, db, world, hostel):
+    code = hostel["complaint_id"]
+    _expire(db, code)
+    complaint_service.escalate_overdue(db, None)
+    chain = client.get(f"/api/v1/concerns/{code}", headers=world.h("student")).json()["routing"]["chain"]
+    body = ask(client, world, "student", f"what is the current escalation stage of {code}?")
+    assert body["intent"] == "escalation"
+    assert f"Current stage: step 2 of {len(chain)}" in body["reply"]
+    assert world.users["dean"].name in body["reply"]  # the authority it is with now, from the database
+    assert chain[2]["label"] in body["reply"]  # what happens next if this deadline is missed
+
+
+@pytest.mark.parametrize("message,topic", [
+    ("How do I submit a complaint?", "guide_submit"),
+    ("I want to raise a complaint", "guide_submit"),
+    ("how can I track my complaint", "guide_track"),
+    ("What happens after I submit?", "guide_after"),
+    ("what is TAT?", "tat_info"),
+    ("How long does a critical complaint take?", "tat_info"),
+    ("what does escalation mean", "escalation_info"),
+    ("Can I choose the priority?", "priority_info"),
+    ("what are the categories", "category_info"),
+    ("what is human review?", "review_info"),
+])
+def test_general_questions_are_answered_generally(client, world, hostel, message, topic):
+    body = ask(client, world, "student", message)
+    assert body["intent"] == topic
+    # A general answer never describes a particular complaint.
+    assert body["complaint_id"] is None and body["cards"] == [] and hostel["complaint_id"] not in body["reply"]
+
+
+def test_tat_answer_is_read_from_the_configured_rules(client, db, world):
+    rule = db.scalar(select(TATRule).where(TATRule.stage == "REVIEW", TATRule.priority == "Critical",
+                                           TATRule.category.is_(None)))
+    first = ask(client, world, "student", "TAT for a critical complaint")["reply"]
+    assert f"human review {rule.tat_hours:g} h" in first
+    rule.tat_hours = 7  # change the database row: the answer must follow it (nothing is hard-coded)
+    db.commit()
+    assert "human review 7 h" in ask(client, world, "student", "TAT for a critical complaint")["reply"]
+
+
+def test_escalation_answer_lists_the_configured_chains(client, db, world):
+    reply = ask(client, world, "student", "how does escalation work?")["reply"]
+    for rule in db.scalars(select(EscalationRule).where(EscalationRule.is_active.is_(True))):
+        assert rule.label in reply
+
+
+def test_viewer_is_told_it_cannot_submit(client, world):
+    assert "cannot submit" in ask(client, world, "viewer", "how do I submit a complaint?")["reply"]
+
+
+@pytest.mark.parametrize("message,intent", [
+    ("kab tak hoga?", "deadline"),
+    ("kis ke paas hai?", "authority"),
+    ("kaun dekh raha hai", "authority"),
+    ("staus?", "status"),
+    ("what is its deadine", "deadline"),
+    ("escalate hua kya?", "escalation"),
+    ("how much time is left?", "deadline"),
+    ("who is looking into it?", "authority"),
+    ("when was it submitted?", "submitted"),
+])
+def test_hinglish_typos_and_paraphrases_use_the_complaint_in_context(client, world, hostel, message, intent):
+    body = ask(client, world, "student", message, context=hostel["complaint_id"])
+    assert body["intent"] == intent and body["complaint_id"] == hostel["complaint_id"]
+
+
+def test_is_it_overdue_is_answered_with_the_deadline(client, db, world, hostel):
+    code = hostel["complaint_id"]
+    _expire(db, code)
+    body = ask(client, world, "student", f"is {code} overdue?")
+    assert body["intent"] == "deadline" and "overdue by" in body["reply"]
+
+
+def test_understanding_keeps_complaint_ids_and_maps_hinglish():
+    assert understand("mera complaint kahan hai") == "my complaint where is hai"
+    assert understand("staus of SSP-2026-000001") == "status of ssp-2026-000001"
+    assert general_topic("what is the TAT of my complaint") is None  # about the user's own complaint
+    assert general_topic("what is TAT") == "tat_info"
+
+
+@pytest.mark.parametrize("message", ["kis ke paas hai {code}", "staus of {code}", "when was {code} submitted",
+                                     "current escalation stage of {code}", "is {code} overdue"])
+def test_new_phrasings_do_not_bypass_complaint_scope(client, world, hostel, message):
+    # Another complainant and an authority of another department get the "not found" reply.
+    code = hostel["complaint_id"]
+    for who in ("teaching", "authority_cse"):
+        body = ask(client, world, who, message.format(code=code))
+        assert body["intent"] == "not_found" and body["cards"] == [] and "Hostel" not in body["reply"]
+
+
+def test_hinglish_follow_up_with_a_forged_context_reveals_nothing(client, world, hostel):
+    body = ask(client, world, "teaching", "kab tak hoga?", context=hostel["complaint_id"])
+    assert body["intent"] == "not_found" and hostel["assigned_to"]["name"] not in body["reply"]
