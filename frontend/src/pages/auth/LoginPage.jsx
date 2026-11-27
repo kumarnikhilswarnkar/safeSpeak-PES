@@ -5,7 +5,6 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import campusPhoto from '../../assets/brand/pes-campus.webp'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { homeFor } from '../../auth/roles.js'
-import PesLogo from '../../components/PesLogo.jsx'
 import { Alert, AnimatedText, Spinner } from '../../components/ui.jsx'
 import Wordmark from '../../components/Wordmark.jsx'
 
@@ -122,14 +121,8 @@ export default function LoginPage() {
 
       <main className="flex items-start justify-center px-4 pb-10 lg:items-center lg:px-10 lg:py-12">
         <div className="-mt-6 w-full max-w-md animate-enter rounded-2xl bg-white/97 p-6 shadow-(--shadow-pop) ring-1 ring-black/5 [animation-delay:120ms] sm:p-8 lg:mt-0">
-          {/* Official logo on the white card: its navy lettering needs a light background to stay legible. */}
-          <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-5">
-            <PesLogo className="h-11 sm:h-12" />
-            <span className="text-right text-[11px] leading-tight font-medium tracking-wide text-slate-500 uppercase">
-              Grievance
-              <br />
-              portal
-            </span>
+          <div className="border-b border-slate-100 pb-4">
+            <span className="text-[11px] leading-tight font-medium tracking-wide text-slate-500 uppercase">Grievance portal</span>
           </div>
 
           <h2 className="mt-6 text-2xl font-semibold tracking-tight text-slate-900">Sign in</h2>

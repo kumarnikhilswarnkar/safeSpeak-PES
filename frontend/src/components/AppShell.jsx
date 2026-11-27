@@ -23,7 +23,6 @@ import { ROLE_LABEL, homeFor } from '../auth/roles.js'
 import AssistantLauncher from './assistant/AssistantLauncher.jsx'
 import Avatar from './Avatar.jsx'
 import NotificationBell from './NotificationBell.jsx'
-import PesLogo from './PesLogo.jsx'
 import { cx } from './ui.jsx'
 import Wordmark, { ShieldMark } from './Wordmark.jsx'
 
@@ -330,8 +329,6 @@ export default function AppShell({ children }) {
             <Wordmark />
           </span>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
-            {/* Official university logo: on the white header, where its navy lettering is legible. */}
-            <PesLogo className="mr-2 hidden h-8 lg:block" />
             <button
               type="button"
               className="btn-ghost grid size-10 place-items-center p-0 md:hidden"

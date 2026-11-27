@@ -1,5 +1,4 @@
-// SafeSpeak's own mark: a shield with a speech line. The official PES University logo
-// is shown separately (PesLogo) on light backgrounds; this is the product identity.
+// SafeSpeak's own mark: a shield with a speech line. This is the product identity.
 export function ShieldMark({ inverse = false, className = 'size-7' }) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true">

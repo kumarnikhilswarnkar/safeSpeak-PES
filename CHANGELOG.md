@@ -6,6 +6,20 @@ when it is committed.
 
 ## Unreleased
 
+### UI cleanup: PES University logo removed (27 November 2026)
+- Removed the PES University logo (emblem and "PES UNIVERSITY" lettering) from the login card and
+  from the desktop header of signed-in pages. Nothing replaces it.
+- Login card: the "Grievance portal" label is now a single left-aligned line above the divider, so
+  no gap is left behind.
+- Deleted the now-unused `frontend/src/components/PesLogo.jsx` and
+  `frontend/src/assets/brand/pes-university-logo.png` (recoverable from git history).
+- Unchanged: the SafeSpeak shield wordmark, the campus photo background, the "PES University,
+  Bengaluru · MCA Capstone" footer text, colours, typography, backend and functionality.
+- Verified: the login page at 375 / 768 / 1280 px with no horizontal overflow; `npm run build`
+  succeeds.
+
+## 2026-11-27: `c777d40` Finalize SafeSpeak PES project and development documentation
+
 ### Finalization (27 November 2026)
 - Added persistent project documentation: `CLAUDE.md`, `PROJECT_CONTEXT.md`,
   `DEVELOPMENT_STATUS.md`, `CHANGELOG.md`. The project is recorded as functionally complete for its
