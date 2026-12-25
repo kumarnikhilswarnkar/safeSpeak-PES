@@ -10,7 +10,7 @@ backend job ──────────────┐
   pytest on PostgreSQL     ├─► docker job
   ML/data integrity        │     build backend image ─► build frontend image
 frontend job ─────────────┘     generate .env (random secrets) ─► docker compose up
-  npm ci ─► npm run build          wait: db/backend/frontend/proxy healthy, migrate exited 0
+  npm ci ─► npm test ─► npm run build          wait: db/backend/frontend/proxy healthy, migrate exited 0
                                    seed ─► smoke test through the proxy
                                    verify rows in PostgreSQL ─► app role cannot DELETE
                                    (logs on failure) ─► docker compose down -v
@@ -21,7 +21,7 @@ frontend job ─────────────┘     generate .env (rando
 | Backend tests (SQLite) | `pytest -m "not ml_integrity"` | any test fails |
 | Backend tests (PostgreSQL) | same, with `TEST_DATABASE_URL` → CI PostgreSQL service | any test fails (includes migrations on PostgreSQL, JSONB, triggers, row locking, app-role privileges) |
 | ML / data integrity | `pytest -m ml_integrity` | dataset or model checksum mismatch, incomplete metadata, model cannot load, invalid inference output |
-| Frontend build | `npm ci && npm run build` | build error |
+| Frontend build | `npm ci && npm test && npm run build` | dialog test failure or build error |
 | Docker builds | `docker buildx build` backend + frontend | image build error |
 | Compose health | wait loop over container health | a service is not healthy within 5 min or `migrate` fails |
 | Smoke test | `scripts/smoke_test.py http://localhost:8080` | health, login, submission, AI output, audit events, human-review decision, TAT monitor, or automatic escalation fails |
@@ -34,7 +34,7 @@ CI secrets: none are needed; the workflow generates random throwaway values for 
 Run the same checks locally:
 ```bash
 cd backend && python -m pytest -m "not ml_integrity" && python -m pytest -m ml_integrity
-cd frontend && npm ci && npm run build
+cd frontend && npm ci && npm test && npm run build
 python scripts/generate_env.py --if-missing && docker compose up --build -d && docker compose run --rm seed
 set -a; . ./.env; set +a; python scripts/smoke_test.py http://localhost:8080
 ```

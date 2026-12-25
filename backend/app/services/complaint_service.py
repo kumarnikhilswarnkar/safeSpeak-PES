@@ -63,6 +63,7 @@ def _assignment_snapshot(c: Complaint) -> dict:
         "handling_department_id": c.handling_department_id,
         "escalation_level": c.escalation_level,
         "status": c.status,
+        "breached_at_top": c.breached_at_top,
     }
 
 
@@ -91,6 +92,10 @@ def _routing_snapshot(c: Complaint, routing: routing_service.RoutingResult) -> d
 def _set_deadline(db: Session, c: Complaint, stage: str, started_at: datetime) -> None:
     rule = tat_service.resolve_rule(db, stage, c.category, c.priority, c.escalation_level)
     tat_service.apply_deadline(c, rule, stage, started_at)
+    if c.deadline_at > utcnow():
+        # "Exhausted" means the current deadline was missed at the last step. The TAT monitor
+        # skips flagged complaints, so a deadline that is still running must clear the flag.
+        c.breached_at_top = False
 
 
 # --- queries -------------------------------------------------------------------
@@ -368,6 +373,29 @@ def _manually_assigned(c: Complaint) -> str | None:
     return last.action if last is not None and last.action in MANUAL_ASSIGNMENT_ACTIONS else None
 
 
+def _route_for_category(db: Session, c: Complaint) -> tuple[routing_service.RoutingResult, list[int], str]:
+    """Route by the chain of the complaint's category, keeping its escalation step.
+
+    The complaint never goes to a lower authority than the one that has it: a higher step
+    is used if the same step ranks lower (the Director keeps a corrected Safety complaint).
+    If the chain has nobody suitable from this step up (usually because it is shorter), its
+    highest available step is used. Returns (routing, skipped levels, note for the audit trail)."""
+    current_rank = c.assigned_user.authority_level
+    routing, skipped = routing_service.route_from_level(db, c, c.escalation_level)
+    while routing is not None and routing.assignee.authority_level < current_rank:
+        routing, skipped = routing_service.route_from_level(db, c, routing.level + 1)
+    if routing is None:
+        routing = routing_service.highest_available(db, c)
+    if routing is None or routing.assignee.authority_level < current_rank:
+        raise ConfigurationError(
+            f"No authority at the current level or above is available for the category {c.category}"
+        )
+    note = ""
+    if routing.level != c.escalation_level:
+        note = f" (step {c.escalation_level} -> step {routing.level} of this category's chain, so the authority level is not lowered)"
+    return routing, skipped, note
+
+
 def _confirm_review(db: Session, c: Complaint, reviewer: User, now: datetime, category_changed: bool) -> None:
     """A flagged complaint has been decided by a human: route it for the final
     category and start the resolution clock.
@@ -388,9 +416,7 @@ def _confirm_review(db: Session, c: Complaint, reviewer: User, now: datetime, ca
             + ("a reviewer's reroute" if manual == "rerouted" else "the administrator's intervention"),
         )
         return
-    routing, skipped = routing_service.route_from_level(db, c, c.escalation_level)
-    if routing is None:
-        raise ConfigurationError("No active authority is configured for the reviewed category")
+    routing, skipped, note = _route_for_category(db, c)
     _assign(db, c, routing)
     c.status = ComplaintStatus.ASSIGNED
     _set_deadline(db, c, TatStage.RESOLUTION, now)
@@ -403,7 +429,34 @@ def _confirm_review(db: Session, c: Complaint, reviewer: User, now: datetime, ca
             "skipped_levels": skipped,
             **_routing_snapshot(c, routing),
         },
-        remarks="Routed automatically for the reviewed category",
+        remarks="Routed automatically for the reviewed category" + note,
+    )
+
+
+def _reroute_for_new_category(db: Session, c: Complaint, reviewer: User, now: datetime) -> None:
+    """The category of a complaint already past review was corrected: route it by the
+    chain of the new category, keeping its escalation step.
+
+    A new authority gets a fresh allowance, as with any other handover. If the
+    authority stays the same, so does the clock; only the allowance is recalculated."""
+    previous = {**_assignment_snapshot(c), **tat_service.deadline_snapshot(c)}
+    routing, skipped, note = _route_for_category(db, c)
+
+    handed_over = routing.assignee.id != c.assigned_user_id
+    _assign(db, c, routing)
+    if handed_over:
+        c.status = ComplaintStatus.ASSIGNED  # the new authority has not started yet
+    _set_deadline(db, c, c.tat_stage, now if handed_over else c.stage_started_at)
+    audit_service.record(
+        db, c, "assigned" if handed_over else "deadline_recalculated", reviewer,
+        previous=previous,
+        new={
+            **_assignment_snapshot(c),
+            **tat_service.deadline_snapshot(c),
+            "skipped_levels": skipped,
+            **_routing_snapshot(c, routing),
+        },
+        remarks=("Routed automatically" if handed_over else "Same authority") + " for the corrected category" + note,
     )
 
 
@@ -455,13 +508,16 @@ def review(
         )
         if was_pending:
             _confirm_review(db, c, reviewer, now, category_changed=previous["category"] != c.category)
-        elif previous["priority"] != c.priority or previous["category"] != c.category:
+        elif previous["category"] != c.category:
+            _reroute_for_new_category(db, c, reviewer, now)
+        else:
             # Same clock, new allowance: the deadline follows the decided priority.
-            before = tat_service.deadline_snapshot(c)
+            before = {**tat_service.deadline_snapshot(c), "breached_at_top": c.breached_at_top}
             _set_deadline(db, c, c.tat_stage, c.stage_started_at)
             audit_service.record(
                 db, c, "deadline_recalculated", reviewer,
-                previous=before, new=tat_service.deadline_snapshot(c),
+                previous=before,
+                new={**tat_service.deadline_snapshot(c), "breached_at_top": c.breached_at_top},
             )
 
     elif action == "reroute":

@@ -42,6 +42,7 @@ The page says this explicitly instead of hiding the action silently.
 | Audit | One append-only `admin_reassigned` event: administrator (actor), reason, previous and new authority and department, previous and new deadline, `breached_at_top` true -> false. The AI recommendation and earlier human decisions are untouched. |
 | Notifications | The new authority and the complainant are notified (in-app notifications derived from the audit trail). |
 | Continues normally | The complaint is monitored again. If the new deadline passes, there is still no higher step, so it is flagged as exhausted again for the administrator. |
+| Reviewed without intervention | If the current authority reviews or reroutes an exhausted complaint, it gets a new deadline and is no longer exhausted. If that deadline is missed at the last step, it returns to the administrator. |
 | Review keeps the choice | When the new authority accepts the AI recommendation (or overrides only the priority), the administrator's choice of authority is kept; only a category change routes it by the chain for the new category. The same applies to a reviewer's manual reroute (this fixed a bug where accepting a rerouted complaint sent it back to the original reviewer). |
 
 ## API

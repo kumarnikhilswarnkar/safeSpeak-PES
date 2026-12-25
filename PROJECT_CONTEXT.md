@@ -58,7 +58,8 @@ FastAPI app (backend/app/main.py)
 3. **Deadline** (`tat_service.resolve_rule`): the most specific TAT rule sets the review or resolution
    deadline.
 4. **Review** (`POST /concerns/{id}/review`): accept, override category/priority, reroute, or resolve.
-   The human decision is stored separately from the AI output.
+   The human decision is stored separately from the AI output. A corrected category re-routes the
+   complaint by the new category's chain, during review and after assignment.
 5. **Escalate**: the TAT monitor (default every 60 s) escalates overdue complaints to the next level.
    When no level is left, it flags `breached_at_top` ("escalation chain exhausted").
 6. **Administrator intervention** (`POST /concerns/{id}/admin-reassign`) for exhausted complaints:

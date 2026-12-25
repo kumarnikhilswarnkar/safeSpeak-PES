@@ -1,5 +1,8 @@
 # SafeSpeak PES: Roadmap
 
+> The phases below are the original implementation phases, all completed. Current status and known issues:
+> [`DEVELOPMENT_STATUS.md`](../DEVELOPMENT_STATUS.md). The later items are optional ideas, not requirements.
+
 ## Phase 1: PostgreSQL, Docker and CI/CD (completed, 6 October 2026)
 
 - PostgreSQL support (JSONB, indexes, append-only audit triggers, least-privilege app role); SQLite kept for
@@ -20,9 +23,9 @@
 - Committed as `a5a8c3a` and pushed; CI green (backend on SQLite and PostgreSQL, ML integrity, frontend build,
   Docker images and Compose smoke test). Details: `docs/ml_evaluation.md`.
 
-## Phase 3: SafeSpeak chatbot and final application features (in progress)
+## Phase 3: SafeSpeak chatbot and final application features (completed, 27 November 2026)
 
-The chatbot **must** be built in Phase 3 and meet all of these requirements:
+The chatbot had to meet all of these requirements:
 
 1. **SafeSpeak chatbot** inside the application.
 2. **Student/staff complaint-status queries** ("What is the status of my complaint?").
@@ -36,12 +39,12 @@ The chatbot **must** be built in Phase 3 and meet all of these requirements:
 9. **Tests for unauthorized complaint access** (other users' complaints, inactive users, unauthenticated calls).
 10. **UI integration** in the React frontend.
 
-### Phase 3 progress (7 October 2026, uncommitted, awaiting review)
+### Phase 3 result (committed as `2f0f446`, `c777d40`, `79ed1cc` and `53d3db3`; CI green)
 
 | Requirement | Status |
 |---|---|
 | 1-7 Assistant: status, ID lookup, TAT/deadline/authority, strict RBAC, database-only answers, no external AI | Done: `docs/assistant.md` |
-| 8 Docker + CI/CD | Done in code (new tests run in the existing CI job; no new service); CI not yet run on Phase 3 |
+| 8 Docker + CI/CD | Done (the tests run in the existing CI job; no new service) |
 | 9 Unauthorized-access tests | Done: `backend/tests/test_assistant.py` (27 tests) |
 | 10 UI integration | Done: floating assistant on every page + `/assistant` page |
 | ML failure handling | Done: a missing or failing model no longer rejects complaints; they go to human review |
@@ -55,8 +58,15 @@ The chatbot **must** be built in Phase 3 and meet all of these requirements:
 | Escalation step vs authority level display; reroute-then-accept bug; IST day buckets; metric definitions; student-facing AI card | Done (see the audit in the 2 November report) |
 | One-command local start | Done: `start-safespeak.ps1` / `start-safespeak.cmd` |
 
-Other Phase 3+ items (from the implementation phases): human-review UI refinements, admin rule editing,
-frontend polish, full testing pass, and production deployment (HTTPS, backups, GHCR images).
+Also done: dark and light themes (27 November 2026).
+
+## Stabilisation (25 December 2026)
+
+Four confirmed bugs fixed with regression tests: category override of an assigned complaint, dialog focus,
+monitoring of new deadlines after an exhausted chain, and review overrides to a shorter chain. See `CHANGELOG.md`.
+
+Not done: admin rule editing, and production deployment (HTTPS, backups, GHCR images). Deployment is postponed
+until a zero-cost host is chosen.
 
 ## Later / future work
 

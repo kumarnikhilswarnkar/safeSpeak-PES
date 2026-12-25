@@ -6,6 +6,45 @@ when it is committed.
 
 ## Unreleased
 
+### Stabilisation: two review-stage bugs fixed (25 December 2026)
+- **New deadlines after an exhausted chain are monitored.** The TAT monitor skips complaints flagged
+  `breached_at_top`, and only the administrator's reassignment cleared that flag. After accept, override,
+  reroute or a recalculated deadline, the new deadline was therefore never watched.
+  - Rule: "exhausted" means the *current* deadline was missed at the last step. `_set_deadline` clears the
+    flag whenever the deadline it sets is in the future. If that one is missed too, the complaint is flagged
+    again and returns to the administrator.
+  - The audit trail records the flag before and after each assignment or deadline change.
+- **During review, a category with a shorter chain is accepted** (it was refused with a 503). The complaint
+  keeps its step if the new chain has it, otherwise it goes to the chain's highest available step. It never
+  goes to a lower authority than the current one: a higher step is used if the same step ranks lower (the
+  Director keeps a Safety complaint corrected to another category), and if there is none the change is
+  refused and nothing is saved. The audit entry
+  gives both steps and the reason. Review and post-review overrides now share this rule
+  (`_route_for_category`), which also closes a gap in the first override fix below.
+- **Regression tests**: 14 in `tests/test_review_stage_escalation.py`.
+- No change to TAT rules, escalation chains, permissions, database schema or existing records.
+
+### Stabilisation: two confirmed bugs fixed (25 December 2026)
+- **Category override of an already assigned complaint now re-routes it.** Before, only the deadline
+  was recalculated and the complaint stayed with the authority of the old category.
+  - It goes to the authority of the new category's chain at the current escalation step, so an escalated
+    complaint is not sent back to step 1. If the new chain is shorter, its highest available step is used.
+  - A new authority gets a fresh allowance and the complaint is monitored again, even if the old chain was
+    exhausted. If the authority stays the same, the clock keeps running.
+  - The audit trail records an `assigned` event (both authorities, both deadlines, routing rule), so the new
+    authority and the complainant are notified. If nobody is available, nothing is saved (503).
+  - Code: `complaint_service._reroute_for_new_category`, `routing_service.highest_available`.
+- **Dialogs keep the keyboard focus during background refreshes.** The shared `Modal` (`ui.jsx`) moved the
+  focus to the dialog whenever the page re-rendered, which interrupted typing in "Reassign complaint". It
+  also protects the review confirmation dialog. No visual change.
+- **Regression tests**: 10 backend tests (`tests/test_assigned_override_routing.py`) and 4 dialog tests
+  (`frontend/tests/modal.test.js`, `npm test`, Node's built-in runner, no new dependency). CI runs `npm test`.
+- **`.gitignore`**: Git bundles, database dumps, archives, private-key files and project copies are ignored.
+- **Housekeeping**: a backup copy of the project and a Git bundle were moved out of the repository folder.
+- **Docs**: status, roadmap, context, workflow and CI documents updated.
+
+## 2026-11-27: `53d3db3` feat: dark/light theme and pre-deployment fixes
+
 ### Dark mode and pre-deployment fixes (27 November 2026)
 - **Dark mode / light mode**:
   - A sun/moon toggle in the header of every signed-in page and on the login page.

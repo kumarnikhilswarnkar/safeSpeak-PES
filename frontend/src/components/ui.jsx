@@ -262,17 +262,23 @@ export function Alert({ tone = 'brand', icon: Icon, title, children, className }
 /** Accessible modal dialog: focus moves in, Escape closes, backdrop click closes. */
 export function Modal({ open, title, description, onClose, children, footer, size = 'md' }) {
   const panel = useRef(null)
+  // Callers pass a new onClose on every render. Keep the latest one in a ref, so a background
+  // refresh of the page does not re-run the effect below and take the focus from a field.
+  const latestOnClose = useRef(onClose)
+  useEffect(() => {
+    latestOnClose.current = onClose
+  }, [onClose])
   useEffect(() => {
     if (!open) return undefined
     const previous = document.activeElement
     panel.current?.focus()
-    const onKey = (e) => e.key === 'Escape' && onClose()
+    const onKey = (e) => e.key === 'Escape' && latestOnClose.current()
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
       previous?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   // Portal to <body>: an animated (transformed) page container would otherwise become the
   // containing block for this fixed overlay and squeeze it into the page column.

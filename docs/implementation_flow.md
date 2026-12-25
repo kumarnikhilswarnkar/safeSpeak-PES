@@ -69,7 +69,15 @@ REVIEW(reviewer, complaint, action)
     REROUTE:  target must be another active authority; reassign; new deadline for current stage
     RESOLVE:  only after review; note required; status = RESOLVED
     if complaint was PENDING_REVIEW and action is accept/override:
-        ROUTING(level = current); status = ASSIGNED; TAT_CALCULATION(RESOLUTION)
+        ROUTING(level = current, fallback below); status = ASSIGNED; TAT_CALCULATION(RESOLUTION)
+    else if OVERRIDE changed the category of an assigned complaint:
+        ROUTING(level = current, fallback below)
+        new authority  -> fresh allowance, AUDIT(assigned)
+        same authority -> same clock, new allowance, AUDIT(deadline_recalculated)
+    never to a lower authority level: if the same step ranks lower, the next higher step is used
+    fallback: nobody from the current step up (shorter chain) -> highest available step of the new chain;
+              refused if that person's authority level is lower than the current authority's
+    any new deadline in the future clears breached_at_top, so the TAT monitor watches it
     AUDIT(action, actor = reviewer, previous, new, remarks)
 
 TAT_BREACH(admin, complaint)                             # demo/testing only, DEMO_MODE=true

@@ -4,7 +4,20 @@
 !.env.example
 *.pem
 *.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
 secrets/
+# Project copies, Git bundles, archives and database dumps can contain secrets or complaint data
+/project/
+*_backup_*/
+*.bundle
+*.dump
+*.sql.gz
+*.zip
+*.7z
+*.rar
 # Local-only files such as generated demo credentials
 *.local.*
 

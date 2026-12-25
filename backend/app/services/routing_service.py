@@ -66,6 +66,15 @@ def route_from_level(db: Session, complaint: Complaint, start_level: int) -> tup
     return None, skipped
 
 
+def highest_available(db: Session, complaint: Complaint) -> RoutingResult | None:
+    """The highest step of the category's chain that has an available authority."""
+    for rule in reversed(chain_for(db, complaint.category)):
+        assignee = find_assignee(db, rule, complaint)
+        if assignee is not None:
+            return RoutingResult(rule.escalation_level, rule, assignee)
+    return None
+
+
 def department_for(rule: EscalationRule, complaint: Complaint, assignee: User) -> int | None:
     if rule.target_scope == TargetScope.COMPLAINANT_DEPARTMENT:
         return complaint.complainant_department_id
