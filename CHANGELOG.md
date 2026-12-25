@@ -6,6 +6,14 @@ when it is committed.
 
 ## Unreleased
 
+### Free online deployment package (25 December 2026)
+- `deploy/render/` (one container: nginx, API, ML models, TAT monitor, React build) and `render.yaml` for a free
+  Render web service with a free Aiven PostgreSQL database. No application code changed.
+- First start: migrations, sample rules, demo accounts with separate visitor and staff passwords, and five
+  synthetic complaints. Later starts change nothing.
+- CI job "Online demo image" runs it with the free plan's 512 MB RAM and 0.1 CPU.
+- `scripts/smoke_test.py` accepts a separate `STAFF_PASSWORD`. Steps and limits: `docs/deployment.md`.
+
 ### Stabilisation: two review-stage bugs fixed (25 December 2026)
 - **New deadlines after an exhausted chain are monitored.** The TAT monitor skips complaints flagged
   `breached_at_top`, and only the administrator's reassignment cleared that flag. After accept, override,

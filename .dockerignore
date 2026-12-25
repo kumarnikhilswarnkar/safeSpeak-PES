@@ -25,7 +25,8 @@ backups
 deliverables
 deploy/certs
 docs
-frontend
+frontend/dist
+frontend/tests
 scripts
 ml/data
 ml/.venv-ml

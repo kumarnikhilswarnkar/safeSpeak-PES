@@ -147,3 +147,53 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  online:
+    name: Online demo image (free-plan limits)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-ephemeral-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DEMO_PASSWORD: ci-demo-password
+      STAFF_PASSWORD: ci-staff-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker buildx build -f deploy/render/Dockerfile -t safespeak-online --load .
+      - name: First start on an empty database (512 MB RAM, 0.1 CPU)
+        run: |
+          docker run -d --name online --network host --memory 512m --memory-swap 512m --cpus 0.1 \
+            -e DATABASE_URL=postgres://postgres:ci-ephemeral-only@127.0.0.1:5432/postgres \
+            -e JWT_SECRET_KEY="$(openssl rand -base64 32)" -e DEMO_PASSWORD -e STAFF_PASSWORD \
+            -e ENVIRONMENT=development -e ALLOWED_EMAIL_DOMAINS=safespeak.test -e DEMO_MODE=true \
+            -e TAT_MONITOR_INTERVAL_SECONDS=30 safespeak-online
+          wait_ready() {
+            start=$(date +%s)
+            until curl -fsS http://127.0.0.1:10000/api/v1/health >/dev/null 2>&1; do
+              [ "$(docker inspect -f '{{.State.Running}}' online)" = true ] || { docker logs online; exit 1; }
+              [ $(( $(date +%s) - start )) -lt 900 ] || { docker logs online; exit 1; }
+              sleep 2
+            done
+            echo "$1: ready after $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          wait_ready "first start"
+          docker restart -t 5 online
+          wait_ready "restart (wake-up)"
+      - run: python scripts/smoke_test.py http://127.0.0.1:10000 --escalation-wait 120
+      - name: Frontend, security headers, single seeding and memory
+        run: |
+          curl -fsS http://127.0.0.1:10000/login | grep -q 'id="root"'
+          curl -fsSI http://127.0.0.1:10000/ | grep -qi '^content-security-policy'
+          n=$(docker logs online 2>&1 | grep -c 'synthetic complaints'); echo "seeded $n time(s)"; test "$n" -eq 1
+          docker stats --no-stream --format 'memory {{.MemUsage}}' online | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(docker inspect -f '{{.State.OOMKilled}}' online)" = false
+      - name: Container log (on failure)
+        if: failure()
+        run: docker logs online

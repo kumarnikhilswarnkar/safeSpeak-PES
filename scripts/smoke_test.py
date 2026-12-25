@@ -3,7 +3,8 @@
     python scripts/smoke_test.py http://localhost:8080
     python scripts/smoke_test.py http://127.0.0.1:8000 --no-proxy     # backend only
 
-Reads DEMO_PASSWORD (and ALLOWED_EMAIL_DOMAINS) from the environment; never
+Reads DEMO_PASSWORD (and ALLOWED_EMAIL_DOMAINS) from the environment, plus STAFF_PASSWORD
+if the administrator has a different password (online demo); never
 prints passwords or tokens. Requires the seeded demo accounts. Exit code 0 only
 if every check passes.
 
@@ -108,7 +109,10 @@ def main() -> int:
         print(f"       vague complaint {vague['complaint_id']}: confidence {vague['ai']['confidence']:.2f} "
               f"-> {'human review' if flagged else 'automatic'} ({vague['status']})")
 
-    admin = login(base, f"demo.admin@{domain}", password)
+    staff_password = os.environ.get("STAFF_PASSWORD") or password
+    if staff_password != password:
+        check(login(base, f"demo.admin@{domain}", password) is None, "visitor password refused for the administrator")
+    admin = login(base, f"demo.admin@{domain}", staff_password)
     if not check(admin is not None, "admin login"):
         return 1
     status, overview = request(base, "GET", "/api/v1/analytics/overview", admin)

@@ -1,7 +1,31 @@
 # Deployment
 
-Status: local Docker and Codespaces deployment are implemented (Phase 1). Server deployment with
-HTTPS, backups and GHCR images is Phase 8; the steps below are the plan and are **not yet performed**.
+Status: local Docker and Codespaces deployment are implemented (Phase 1). The free online demo (below) is
+packaged and tested in CI. A full production server with backups is a plan and is **not yet performed**.
+
+## Free online demo: Render + Aiven
+
+One free Render web service runs nginx, the API, the ML models, the TAT monitor and the React build
+(`deploy/render/`, `render.yaml`). The database is a free Aiven PostgreSQL service. No paid resource is used.
+
+1. Aiven: create a **PostgreSQL** service on the **Free** tier and copy its service URI.
+2. Render: **New > Blueprint**, choose this repository (`main`), and enter
+   - `DATABASE_URL`: the Aiven service URI, as it is;
+   - `DEMO_PASSWORD`: for the accounts shown to visitors (at least 10 characters);
+   - `STAFF_PASSWORD`: for the administrator, Dean and Director (at least 10 characters, private).
+3. The first start creates the tables, sample rules, demo accounts and five synthetic complaints.
+
+| Limit of the free plans | Effect |
+|---|---|
+| Render stops the service after 15 minutes without visitors | The next visit has to wait for a start. Deadlines missed meanwhile are escalated at the first check after waking |
+| 512 MB RAM, 0.1 CPU | Pages work, but sign-in and the first request are slow |
+| No persistent disk | Uploaded profile photos disappear when the service restarts. Complaints and accounts are in PostgreSQL and stay |
+| 750 service hours, 5 GB traffic per month | Enough for one service; Render suspends it for the rest of the month beyond that |
+| Aiven may power off a database that is unused for long | It sends a notice first; power it on again in the Aiven console |
+
+The API connects with the database owner account, because the free setup has one account; the audit tables are
+still protected by triggers. Existing passwords are not changed by editing the two password variables.
+Never point this service at the local database, and never load real complaints into it.
 
 ## Environments
 

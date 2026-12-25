@@ -22,6 +22,7 @@ frontend job ─────────────┘     generate .env (rando
 | Backend tests (PostgreSQL) | same, with `TEST_DATABASE_URL` → CI PostgreSQL service | any test fails (includes migrations on PostgreSQL, JSONB, triggers, row locking, app-role privileges) |
 | ML / data integrity | `pytest -m ml_integrity` | dataset or model checksum mismatch, incomplete metadata, model cannot load, invalid inference output |
 | Frontend build | `npm ci && npm test && npm run build` | dialog test failure or build error |
+| Online demo image | `deploy/render/Dockerfile` with 512 MB RAM and 0.1 CPU, restart, smoke test | build, memory or behaviour error |
 | Docker builds | `docker buildx build` backend + frontend | image build error |
 | Compose health | wait loop over container health | a service is not healthy within 5 min or `migrate` fails |
 | Smoke test | `scripts/smoke_test.py http://localhost:8080` | health, login, submission, AI output, audit events, human-review decision, TAT monitor, or automatic escalation fails |
